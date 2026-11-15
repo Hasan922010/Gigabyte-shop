@@ -1,0 +1,579 @@
+import React, { useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Camera, Package, Printer, ShoppingCart, Trash2 } from "lucide-react";
+import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
+import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
+import { QuickCounterpartyModal } from "../../components/QuickCreateModals";
+import { ReceiptPrint } from "../../components/ReceiptPrint";
+import { SerialModal } from "../../components/SerialModal";
+import { Modal } from "../../components/ui/Modal";
+import { NumericInput } from "../../components/ui/NumericInput";
+import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
+import { useAppStore } from "../../store/useAppStore";
+import { toast } from "../../store/useToastStore";
+import type { Product, Sale } from "../../types";
+import { convertUsdToUzs, formatUzs } from "../../utils/format";
+import { useHotkeys } from "../../utils/useHotkeys";
+
+interface CartItem {
+  product: Product;
+  quantity: number;
+  serialNumbers: string[];
+  customPriceUzs?: string;
+}
+
+export const POSPage: React.FC = () => {
+  const activeWarehouseId = useAppStore((s) => s.activeWarehouseId);
+  const shopRate = useAppStore((s) => s.shopRate);
+  const queryClient = useQueryClient();
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const discountRef = useRef<HTMLInputElement>(null);
+  const cartRef = useRef<HTMLDivElement>(null);
+
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [discountUzs, setDiscountUzs] = useState("0");
+  const [serialTarget, setSerialTarget] = useState<CartItem | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+
+  const [customerId, setCustomerId] = useState<string>("");
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [cashUzs, setCashUzs] = useState("0");
+  const [cashUsd, setCashUsd] = useState("0");
+  const [cardUzs, setCardUzs] = useState("0");
+  const [transferUzs, setTransferUzs] = useState("0");
+  const [debtUzs, setDebtUzs] = useState("0");
+  const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const { data: products = [] } = useQuery({
+    queryKey: ["products", search],
+    queryFn: () => productsApi.list(search),
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ["customers"],
+    queryFn: () => salesApi.customers(),
+  });
+
+  const { data: shifts = [] } = useQuery({
+    queryKey: ["shifts"],
+    queryFn: salesApi.shifts,
+  });
+
+  const { data: stockList = [] } = useQuery({
+    queryKey: ["stock", activeWarehouseId],
+    queryFn: () => warehouseApi.stock(activeWarehouseId ?? undefined),
+    enabled: Boolean(activeWarehouseId),
+  });
+
+  const stockByProductId = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const s of stockList) {
+      map[s.product] = s.quantity;
+    }
+    return map;
+  }, [stockList]);
+
+  const hasOpenShift = shifts.some((s) => s.status === "OPEN");
+
+  const quickOpenShiftMutation = useMutation({
+    mutationFn: () => salesApi.openShift("0"),
+    onSuccess: () => {
+      toast.success("Kassa smenasi ochildi");
+      queryClient.invalidateQueries({ queryKey: ["shifts"] });
+    },
+    onError: () => toast.error("Smenani ochishda xatolik"),
+  });
+
+  const unitPriceUzs = (p: Product) =>
+    p.fixed_price_uzs
+      ? Number(p.fixed_price_uzs)
+      : shopRate
+        ? convertUsdToUzs(p.selling_price_usd, shopRate)
+        : Number(p.price_uzs ?? 0);
+
+  const effectiveItemPrice = (item: CartItem) =>
+    item.customPriceUzs !== undefined ? Number(item.customPriceUzs || 0) : unitPriceUzs(item.product);
+
+  const subtotalUzs = useMemo(
+    () => cart.reduce((sum, item) => sum + effectiveItemPrice(item) * item.quantity, 0),
+    [cart, shopRate]
+  );
+  const netTotalUzs = Math.max(0, subtotalUzs - Number(discountUzs || 0));
+  const coveredUzs =
+    Number(cashUzs || 0) +
+    Number(cashUsd || 0) * (shopRate || 0) +
+    Number(cardUzs || 0) +
+    Number(transferUzs || 0) +
+    Number(debtUzs || 0);
+  const paymentDiffUzs = coveredUzs - netTotalUzs;
+
+  const addToCart = (product: Product) => {
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.product.id === product.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        return next;
+      }
+      return [...prev, { product, quantity: 1, serialNumbers: [] }];
+    });
+  };
+
+  const openPaymentModal = () => {
+    if (!cart.length) return;
+    setCashUzs(String(netTotalUzs));
+    setCashUsd("0");
+    setCardUzs("0");
+    setTransferUzs("0");
+    setDebtUzs("0");
+    setErrorMsg("");
+    setPaymentOpen(true);
+  };
+
+  useHotkeys({
+    F2: () => searchRef.current?.focus(),
+    F4: () => discountRef.current?.focus(),
+    F9: () => openPaymentModal(),
+    Escape: () => {
+      setPaymentOpen(false);
+      setSerialTarget(null);
+    },
+  });
+
+  const saleMutation = useMutation({
+    mutationFn: () => {
+      if (!activeWarehouseId) throw new Error("Ombor tanlanmagan");
+      const idempotencyKey = crypto.randomUUID();
+      return salesApi.createSale(
+        {
+          warehouse_id: activeWarehouseId,
+          customer_id: customerId ? Number(customerId) : null,
+          discount_uzs: discountUzs || "0",
+          paid_cash_uzs: cashUzs || "0",
+          paid_cash_usd: cashUsd || "0",
+          paid_card_uzs: cardUzs || "0",
+          paid_transfer_uzs: transferUzs || "0",
+          debt_uzs: debtUzs || "0",
+          items: cart.map((c) => ({
+            product_id: c.product.id,
+            quantity: c.quantity,
+            ...(c.customPriceUzs !== undefined ? { price_uzs: c.customPriceUzs || "0" } : {}),
+            serial_numbers: c.serialNumbers,
+          })),
+        },
+        idempotencyKey
+      );
+    },
+    onSuccess: (sale) => {
+      setLastReceipt(sale);
+      setCart([]);
+      setPaymentOpen(false);
+      toast.success(`Chek ${sale.receipt_number} muvaffaqiyatli yakunlandi!`);
+      if (useAppStore.getState().settings.autoPrintReceipt) {
+        window.setTimeout(() => window.print(), 150);
+      }
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["receipts"] });
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-movements"] });
+    },
+    onError: (err: unknown) => {
+      const msg =
+        (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
+          ?.message ?? "Savdo yakunlanmadi";
+      setErrorMsg(msg);
+      toast.error(msg);
+    },
+  });
+
+  return (
+    <>
+      {quickCustomerOpen && (
+        <QuickCounterpartyModal
+          kind="customer"
+          onClose={() => setQuickCustomerOpen(false)}
+          onCreated={(c) => setCustomerId(String(c.id))}
+        />
+      )}
+
+      {lastReceipt && <ReceiptPrint sale={lastReceipt} />}
+      {!hasOpenShift && (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 print:hidden">
+          <span className="flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            Savdo qilish uchun kassa smenasi ochilmagan.
+          </span>
+          <button
+            type="button"
+            onClick={() => quickOpenShiftMutation.mutate()}
+            disabled={quickOpenShiftMutation.isPending}
+            className="rounded bg-[#F5C242] px-3 py-1 font-semibold text-slate-900 hover:bg-amber-400"
+          >
+            {quickOpenShiftMutation.isPending ? "Ochilmoqda..." : "Smenani ochish"}
+          </button>
+        </div>
+      )}
+      <div className="grid h-full grid-cols-1 gap-3 print:hidden lg:grid-cols-12">
+      {/* Left: Search & Product Picker */}
+      <div className="flex flex-col space-y-2 rounded border border-slate-300 bg-white p-3 lg:col-span-7">
+        <div className="flex items-center gap-2">
+          <input
+            ref={searchRef}
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key === "Enter" && search.trim()) {
+                e.preventDefault();
+                try {
+                  const found = await productsApi.byBarcode(search.trim());
+                  addToCart(found);
+                  setSearch("");
+                  toast.success(`${found.name} savatga qo'shildi`);
+                } catch {
+                  if (products.length === 1) {
+                    addToCart(products[0]);
+                    setSearch("");
+                  }
+                }
+              }
+            }}
+            aria-label="Shtrix-kod, artikul yoki tovar nomi bo'yicha qidirish"
+            placeholder="[F2] Shtrix-kod (Enter), artikul yoki tovar nomi..."
+            className="w-full rounded border border-slate-300 px-3 py-2 text-xs focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+          />
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="flex shrink-0 items-center gap-1 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <Camera className="h-4 w-4" /> Skaner
+          </button>
+        </div>
+
+        <div className="grid max-h-[65vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+          {products.map((p) => {
+            const qty = stockByProductId[p.id] ?? 0;
+            return (
+              <button
+                key={p.id}
+                onClick={() => addToCart(p)}
+                className={`flex flex-col justify-between rounded border p-2.5 text-left transition-colors ${
+                  qty > 0
+                    ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-amber-50/40"
+                    : "border-slate-200 bg-slate-50 opacity-60 hover:border-slate-300"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                    <span>{p.sku}</span>
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          qty > 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        Qoldiq: {qty}
+                      </span>
+                      {p.has_serial_number && (
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#1E40AF]">
+                          S/N
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    {p.image_url ? (
+                      <img
+                        src={p.image_url}
+                        alt={p.name}
+                        className="h-10 w-10 shrink-0 rounded border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-400">
+                        <Package className="h-4 w-4" />
+                      </div>
+                    )}
+                    <p className="line-clamp-2 text-xs font-semibold text-slate-900">{p.name}</p>
+                  </div>
+                </div>
+                <p className="mt-2 font-mono text-xs font-bold text-[#1E40AF]">
+                  {formatUzs(unitPriceUzs(p))}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right: Cart & Payment Summary */}
+      <div ref={cartRef} className="flex flex-col justify-between rounded border border-slate-300 bg-white p-3 lg:col-span-5">
+        <div className="space-y-2 overflow-y-auto">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <h3 className="text-sm font-bold text-slate-900">Savat ({cart.length})</h3>
+            <span className="text-[11px] text-slate-500">F2: Qidiruv | F4: Chegirma | F9: To&apos;lov</span>
+          </div>
+
+          {cart.length === 0 ? (
+            <p className="py-10 text-center text-xs text-slate-600">Tovar tanlang</p>
+          ) : (
+            cart.map((item) => (
+              <div
+                key={item.product.id}
+                className="flex items-center justify-between gap-2 rounded border border-slate-200 p-2 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-slate-900">{item.product.name}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <NumericInput
+                      allowDecimal={false}
+                      aria-label={`${item.product.name} kelishilgan narxi`}
+                      title="Kelishilgan narx (so'm)"
+                      value={item.customPriceUzs ?? String(unitPriceUzs(item.product))}
+                      onValueChange={(val) =>
+                        setCart((prev) =>
+                          prev.map((c) =>
+                            c.product.id === item.product.id ? { ...c, customPriceUzs: val } : c
+                          )
+                        )
+                      }
+                      className="w-28 rounded border border-slate-300 px-1.5 py-0.5 text-right font-mono text-[11px]"
+                    />
+                    <span className="font-mono text-[11px] text-slate-600">
+                      × {item.quantity} = {formatUzs(effectiveItemPrice(item) * item.quantity)}
+                    </span>
+                  </div>
+                  {item.product.has_serial_number && (
+                    <button
+                      onClick={() => setSerialTarget(item)}
+                      className={`mt-1 rounded px-2 py-0.5 text-[10px] font-semibold ${
+                        item.serialNumbers.length === item.quantity
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      S/N: {item.serialNumbers.length}/{item.quantity}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <NumericInput
+                    allowDecimal={false}
+                    value={item.quantity}
+                    onValueChange={(val) => {
+                      const q = Math.max(1, Number(val || 1));
+                      setCart((prev) =>
+                        prev.map((c) =>
+                          c.product.id === item.product.id ? { ...c, quantity: q } : c
+                        )
+                      );
+                    }}
+                    className="w-16 rounded border border-slate-300 px-1.5 py-1 text-center font-mono text-xs"
+                  />
+                  <button
+                    onClick={() =>
+                      setCart((prev) => prev.filter((c) => c.product.id !== item.product.id))
+                    }
+                    className="p-1 text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="pos-discount-uzs">Chegirma (UZS) [F4]:</label>
+            <NumericInput
+              id="pos-discount-uzs"
+              ref={discountRef}
+              value={discountUzs}
+              onValueChange={setDiscountUzs}
+              className="w-32 rounded border border-slate-300 px-2 py-1 text-right font-mono text-xs"
+            />
+          </div>
+          <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+            <span>Jami to&apos;lov:</span>
+            <span className="font-mono text-[#1E40AF]">{formatUzs(netTotalUzs)}</span>
+          </div>
+          <button
+            onClick={openPaymentModal}
+            disabled={cart.length === 0}
+            className="w-full rounded bg-[#F5C242] py-2.5 text-xs font-bold text-slate-900 hover:bg-amber-400 disabled:opacity-50"
+          >
+            [F9] To&apos;lovga o&apos;tish
+          </button>
+
+          {lastReceipt && (
+            <div className="flex items-center justify-between rounded bg-emerald-50 p-2 text-xs text-emerald-800">
+              <span>Chek {lastReceipt.receipt_number} yakunlandi</span>
+              <button
+                onClick={() => window.print()}
+                className="flex items-center gap-1 rounded border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-semibold"
+              >
+                <Printer className="h-3 w-3" /> Chop etish
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {serialTarget && (
+        <SerialModal
+          productName={serialTarget.product.name}
+          requiredCount={serialTarget.quantity}
+          initialSerials={serialTarget.serialNumbers}
+          onClose={() => setSerialTarget(null)}
+          onConfirm={(serials) => {
+            setCart((prev) =>
+              prev.map((c) =>
+                c.product.id === serialTarget.product.id ? { ...c, serialNumbers: serials } : c
+              )
+            );
+            setSerialTarget(null);
+          }}
+        />
+      )}
+
+      {scannerOpen && (
+        <BarcodeScannerModal
+          onClose={() => setScannerOpen(false)}
+          onDetected={async (code) => {
+            setScannerOpen(false);
+            try {
+              const product = await productsApi.byBarcode(code);
+              addToCart(product);
+            } catch {
+              setSearch(code);
+            }
+          }}
+        />
+      )}
+
+      {paymentOpen && (
+        <Modal title={`Aralash to'lov — ${formatUzs(netTotalUzs)}`} onClose={() => setPaymentOpen(false)}>
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <label>Naqd (UZS):</label>
+                <NumericInput
+                  value={cashUzs}
+                  onValueChange={setCashUzs}
+                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label>Naqd (USD):</label>
+                <NumericInput
+                  value={cashUsd}
+                  onValueChange={setCashUsd}
+                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label>Plastik karta (UZS):</label>
+                <NumericInput
+                  value={cardUzs}
+                  onValueChange={setCardUzs}
+                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label>O&apos;tkazma (UZS):</label>
+                <NumericInput
+                  value={transferUzs}
+                  onValueChange={setTransferUzs}
+                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label>Nasiya (UZS):</label>
+                <NumericInput
+                  value={debtUzs}
+                  onValueChange={setDebtUzs}
+                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label>Mijoz (Nasiya uchun):</label>
+                <ReferenceSelect
+                  className="w-48"
+                  value={customerId}
+                  onChange={setCustomerId}
+                  placeholder="Tanlanmagan"
+                  options={customers.map((c) => ({ value: c.id, label: c.full_name }))}
+                  onCreateClick={() => setQuickCustomerOpen(true)}
+                  createTitle="Yangi mijoz yaratish"
+                />
+              </div>
+              <div className={`rounded px-2.5 py-1.5 text-xs font-semibold ${
+                paymentDiffUzs < 0
+                  ? "bg-red-50 text-red-700"
+                  : paymentDiffUzs > 0
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-slate-100 text-slate-800"
+              }`}>
+                {paymentDiffUzs < 0
+                  ? `Yetmayapti: ${formatUzs(Math.abs(paymentDiffUzs))}`
+                  : paymentDiffUzs > 0
+                    ? `Qaytim (sdacha): ${formatUzs(paymentDiffUzs)}`
+                    : "To'lov summasi to'liq qoplandi"}
+              </div>
+              {errorMsg && <p className="text-red-600">{errorMsg}</p>}
+            </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => setPaymentOpen(false)}
+                className="rounded border border-slate-300 px-3 py-1.5 text-xs"
+              >
+                Bekor
+              </button>
+              <button
+                onClick={() => saleMutation.mutate()}
+                disabled={saleMutation.isPending}
+                className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-bold text-slate-900 hover:bg-amber-400"
+              >
+                {saleMutation.isPending ? "Saqlanmoqda..." : "Chekni yopish"}
+              </button>
+            </div>
+        </Modal>
+      )}
+      </div>
+
+      {/* Mobile Sticky POS Quick-Action Bar */}
+      <div className="fixed inset-x-0 bottom-14 z-30 flex items-center gap-2 border-t border-slate-300 bg-white px-3 py-2 shadow-md print:hidden lg:hidden">
+        <button
+          type="button"
+          onClick={() => setScannerOpen(true)}
+          className="flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
+        >
+          <Camera className="h-4 w-4" /> Skaner
+        </button>
+        <button
+          type="button"
+          onClick={() => cartRef.current?.scrollIntoView({ behavior: "smooth" })}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+        >
+          <ShoppingCart className="h-4 w-4" /> Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
+        </button>
+        <button
+          type="button"
+          onClick={openPaymentModal}
+          disabled={cart.length === 0}
+          className="rounded bg-[#F5C242] px-4 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
+        >
+          To&apos;lov
+        </button>
+      </div>
+    </>
+  );
+};
+

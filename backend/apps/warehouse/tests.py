@@ -1,0 +1,101 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from apps.products.models import Category, Product, ProductSerial
+from apps.sales.models import Supplier
+from .models import StockBalance, Warehouse, WarehouseDocument
+
+User = get_user_model()
+
+
+class WarehouseDocumentFlowTests(APITestCase):
+    def setUp(self):
+        self.warehouse_user = User.objects.create_user(
+            username="wh_user", password="StrongPass123!", role=User.Role.WAREHOUSE
+        )
+        self.wh_main = Warehouse.objects.create(name="Asosiy ombor", is_default=True)
+        self.wh_hall = Warehouse.objects.create(name="Savdo zali", is_default=False)
+        self.supplier = Supplier.objects.create(full_name="Apple Distri", phone="+998901112233")
+        self.category = Category.objects.create(name="Telefonlar")
+        self.phone = Product.objects.create(
+            name="iPhone 16 Pro",
+            sku="IP16P-256",
+            barcode="478000000099",
+            category=self.category,
+            has_serial_number=True,
+            cost_price_usd=Decimal("900.00"),
+            selling_price_usd=Decimal("1050.00"),
+        )
+
+    def test_receipt_and_transfer_with_serials(self):
+        self.client.force_authenticate(user=self.warehouse_user)
+
+        # 1. Receipt 2 phones with S/N into Asosiy ombor
+        receipt_resp = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IN-2026-0001",
+                "doc_type": WarehouseDocument.DocType.RECEIPT,
+                "target_warehouse": self.wh_main.id,
+                "supplier": self.supplier.id,
+                "exchange_rate": "12850.00",
+                "items": [
+                    {
+                        "product": self.phone.id,
+                        "quantity": 2,
+                        "price_usd": "950.00",
+                        "serial_numbers": ["IMEI-001", "IMEI-002"],
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(receipt_resp.status_code, status.HTTP_201_CREATED)
+        doc_id = receipt_resp.data["id"]
+
+        with self.captureOnCommitCallbacks(execute=True):
+            post_resp = self.client.post(reverse("warehouse-document-post-document", args=[doc_id]))
+        self.assertEqual(post_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(post_resp.data["status"], WarehouseDocument.Status.POSTED)
+
+        sb_main = StockBalance.objects.get(warehouse=self.wh_main, product=self.phone)
+        self.assertEqual(sb_main.quantity, 2)
+        self.assertEqual(ProductSerial.objects.filter(warehouse=self.wh_main, status="IN_STOCK").count(), 2)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.debt_usd, Decimal("1900.00"))
+
+        # 2. Transfer 1 phone to Savdo zali
+        transfer_resp = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "TR-2026-0001",
+                "doc_type": WarehouseDocument.DocType.TRANSFER,
+                "source_warehouse": self.wh_main.id,
+                "target_warehouse": self.wh_hall.id,
+                "items": [
+                    {
+                        "product": self.phone.id,
+                        "quantity": 1,
+                        "price_usd": "950.00",
+                        "serial_numbers": ["IMEI-001"],
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(transfer_resp.status_code, status.HTTP_201_CREATED)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                reverse("warehouse-document-post-document", args=[transfer_resp.data["id"]])
+            )
+
+        sb_main.refresh_from_db()
+        sb_hall = StockBalance.objects.get(warehouse=self.wh_hall, product=self.phone)
+        self.assertEqual(sb_main.quantity, 1)
+        self.assertEqual(sb_hall.quantity, 1)
+        self.assertEqual(ProductSerial.objects.get(serial_number="IMEI-001").warehouse, self.wh_hall)
+
