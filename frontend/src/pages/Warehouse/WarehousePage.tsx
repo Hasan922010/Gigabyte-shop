@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -18,19 +18,21 @@ import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
 import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
 import { DataGrid } from "../../components/DataGrid";
 import { QuickCounterpartyModal, QuickProductModal } from "../../components/QuickCreateModals";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
 import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
 import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { StockBalance, Warehouse, WarehouseDocType, WarehouseDocument } from "../../types";
-import { formatUsd } from "../../utils/format";
+import { formatUsd, formatUzs } from "../../utils/format";
 import { DOC_STATUS_LABELS, DOC_TYPE_LABELS, translateLabel } from "../../utils/labels";
 
 interface DraftDocItem {
   product: string;
   quantity: string;
   price_usd: string;
+  selling_price_usd: string;
   serialsText: string;
 }
 
@@ -45,7 +47,7 @@ const DOC_TYPE_CARDS: Array<{
     type: "INITIAL_BALANCE",
     label: "Boshlang'ich qoldiq",
     description: "Ombordagi dastlabki qoldiqlarni kiritish",
-    accentClass: "border-t-[#F5C242] text-amber-700",
+    accentClass: "border-t-[#1E40AF] text-[#1E40AF]",
     icon: <PackageCheck className="h-5 w-5" />,
   },
   {
@@ -102,6 +104,10 @@ export const WarehousePage: React.FC = () => {
   const [editingWh, setEditingWh] = useState<Warehouse | null>(null);
   const [whName, setWhName] = useState("");
   const [whDefault, setWhDefault] = useState(false);
+  const [confirmState, setConfirmState] = useState<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Document inline views (no modal)
   const [selectedDocType, setSelectedDocType] = useState<WarehouseDocType | null>(null);
@@ -117,7 +123,7 @@ export const WarehousePage: React.FC = () => {
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
   const [quickProductRowIdx, setQuickProductRowIdx] = useState<number | null>(null);
   const [docItems, setDocItems] = useState<DraftDocItem[]>([
-    { product: "", quantity: "1", price_usd: "0.00", serialsText: "" },
+    { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
   ]);
 
   const { data: stock = [], isLoading: stockLoading } = useQuery({
@@ -139,8 +145,29 @@ export const WarehousePage: React.FC = () => {
   const { data: products = [] } = useQuery({
     queryKey: ["products", ""],
     queryFn: () => productsApi.list(""),
-    enabled: docCreating,
+    enabled: docCreating || view === "stock",
   });
+
+  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const stockValuation = useMemo(() => {
+    let totalUnits = 0;
+    let totalCostUsd = 0;
+    let totalSellUsd = 0;
+    for (const s of stock) {
+      const p = productMap.get(s.product);
+      totalUnits += s.quantity;
+      totalCostUsd += s.quantity * Number(p?.cost_price_usd || 0);
+      totalSellUsd += s.quantity * Number(p?.selling_price_usd || 0);
+    }
+    return {
+      totalUnits,
+      totalCostUsd,
+      totalSellUsd,
+      totalCostUzs: totalCostUsd * (shopRate || 0),
+      totalSellUzs: totalSellUsd * (shopRate || 0),
+    };
+  }, [stock, productMap, shopRate]);
 
   const { data: suppliers = [] } = useQuery({
     queryKey: ["suppliers", ""],
@@ -172,6 +199,7 @@ export const WarehousePage: React.FC = () => {
         product: pid,
         quantity: "1",
         price_usd: found.cost_price_usd ?? "0.00",
+        selling_price_usd: found.selling_price_usd ?? "",
         serialsText: "",
       };
       if (prev.length === 1 && !prev[0].product) return [nextRow];
@@ -202,6 +230,7 @@ export const WarehousePage: React.FC = () => {
       toast.success("Hujjat o'chirildi");
       queryClient.invalidateQueries({ queryKey: ["warehouse-docs"] });
     },
+    onError: () => toast.error("Hujjatni o'chirishda xatolik"),
   });
 
   const createDocMutation = useMutation({
@@ -217,6 +246,8 @@ export const WarehousePage: React.FC = () => {
           product: Number(it.product),
           quantity: Number(it.quantity),
           price_usd: it.price_usd || "0.00",
+          selling_price_usd:
+            docType === "RECEIPT" && it.selling_price_usd.trim() ? it.selling_price_usd.trim() : null,
           serial_numbers: it.serialsText
             .split(/[\n,;]+/)
             .map((s) => s.trim())
@@ -241,6 +272,7 @@ export const WarehousePage: React.FC = () => {
       toast.success("Ombor saqlandi");
       queryClient.invalidateQueries({ queryKey: ["warehouses"] });
     },
+    onError: () => toast.error("Omborni saqlashda xatolik"),
   });
 
   const deleteWhMutation = useMutation({
@@ -249,6 +281,7 @@ export const WarehousePage: React.FC = () => {
       toast.success("Ombor o'chirildi");
       queryClient.invalidateQueries({ queryKey: ["warehouses"] });
     },
+    onError: () => toast.error("Omborni o'chirishda xatolik (bog'langan yozuvlar bo'lishi mumkin)"),
   });
 
   return (
@@ -305,10 +338,12 @@ export const WarehousePage: React.FC = () => {
                 setDocType(selectedDocType ?? "RECEIPT");
                 setSrcWh("");
                 setDstWh(activeWarehouseId ? String(activeWarehouseId) : warehouses[0] ? String(warehouses[0].id) : "");
-                setDocItems([{ product: "", quantity: "1", price_usd: "0.00", serialsText: "" }]);
+                setDocItems([
+                  { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
+                ]);
                 setDocCreating(true);
               }}
-              className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi hujjat
             </button>
@@ -321,7 +356,7 @@ export const WarehousePage: React.FC = () => {
                 setWhDefault(false);
                 setWhModal(true);
               }}
-              className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi ombor
             </button>
@@ -330,18 +365,80 @@ export const WarehousePage: React.FC = () => {
       </div>
 
       {view === "stock" && (
-        <DataGrid<StockBalance>
-          rows={stock}
-          isLoading={stockLoading}
-          getRowKey={(s) => s.id}
-          columns={[
-            { key: "wh", header: "Ombor", render: (s) => s.warehouse_name },
-            { key: "sku", header: "Artikul", render: (s) => s.product_sku },
-            { key: "name", header: "Tovar", render: (s) => s.product_name },
-            { key: "barcode", header: "Shtrix-kod", render: (s) => s.product_barcode },
-            { key: "qty", header: "Qoldiq", align: "right", render: (s) => s.quantity },
-          ]}
-        />
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded border border-slate-300 bg-white p-3">
+              <p className="text-[11px] font-medium uppercase text-slate-600">Jami qoldiq</p>
+              <p className="mt-1 font-mono text-base font-bold text-slate-900">
+                {stockValuation.totalUnits} dona
+              </p>
+            </div>
+            <div className="rounded border border-slate-300 bg-white p-3">
+              <p className="text-[11px] font-medium uppercase text-slate-600">
+                Tannarx bo&apos;yicha summa
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-slate-900">
+                {formatUsd(stockValuation.totalCostUsd)}
+              </p>
+              {shopRate > 0 && (
+                <p className="font-mono text-[11px] text-slate-600">
+                  {formatUzs(stockValuation.totalCostUzs)}
+                </p>
+              )}
+            </div>
+            <div className="rounded border border-slate-300 bg-white p-3">
+              <p className="text-[11px] font-medium uppercase text-slate-600">
+                Sotuv narxi bo&apos;yicha summa
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-[#1E40AF]">
+                {formatUsd(stockValuation.totalSellUsd)}
+              </p>
+              {shopRate > 0 && (
+                <p className="font-mono text-[11px] text-slate-600">
+                  {formatUzs(stockValuation.totalSellUzs)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <DataGrid<StockBalance>
+            rows={stock}
+            isLoading={stockLoading}
+            getRowKey={(s) => s.id}
+            columns={[
+              { key: "wh", header: "Ombor", render: (s) => s.warehouse_name },
+              { key: "sku", header: "Artikul", render: (s) => s.product_sku },
+              { key: "name", header: "Tovar", render: (s) => s.product_name },
+              { key: "qty", header: "Qoldiq", align: "right", render: (s) => s.quantity },
+              {
+                key: "cost",
+                header: "Tannarx ($)",
+                align: "right",
+                render: (s) => formatUsd(productMap.get(s.product)?.cost_price_usd ?? 0),
+              },
+              {
+                key: "total_cost",
+                header: "Jami tannarx ($)",
+                align: "right",
+                render: (s) =>
+                  formatUsd(s.quantity * Number(productMap.get(s.product)?.cost_price_usd || 0)),
+              },
+              {
+                key: "sell",
+                header: "Sotuv ($)",
+                align: "right",
+                render: (s) => formatUsd(productMap.get(s.product)?.selling_price_usd ?? 0),
+              },
+              {
+                key: "total_sell",
+                header: "Jami sotuv ($)",
+                align: "right",
+                render: (s) =>
+                  formatUsd(s.quantity * Number(productMap.get(s.product)?.selling_price_usd || 0)),
+              },
+            ]}
+          />
+        </div>
       )}
 
       {view === "docs" && !selectedDocType && !docCreating && !detailDoc && (
@@ -422,17 +519,18 @@ export const WarehousePage: React.FC = () => {
                         <button
                           onClick={() => postMutation.mutate(d.id)}
                           disabled={postMutation.isPending}
-                          className="rounded bg-[#F5C242] px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 hover:bg-amber-400"
+                          className="rounded bg-[#1E40AF] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-800"
                         >
                           Tasdiqlash
                         </button>
                         <button
                           aria-label="Hujjatni o'chirish"
-                          onClick={() => {
-                            if (window.confirm(`Hujjat ${d.doc_number} o'chirilsinmi?`)) {
-                              deleteDocMutation.mutate(d.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setConfirmState({
+                              message: `Hujjat ${d.doc_number} o'chirilsinmi?`,
+                              onConfirm: () => deleteDocMutation.mutate(d.id),
+                            })
+                          }
                           className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -480,11 +578,12 @@ export const WarehousePage: React.FC = () => {
                   </button>
                   <button
                     aria-label="Omborni o'chirish"
-                    onClick={() => {
-                      if (window.confirm(`'${w.name}' o'chirilsinmi?`)) {
-                        deleteWhMutation.mutate(w.id);
-                      }
-                    }}
+                    onClick={() =>
+                      setConfirmState({
+                        message: `'${w.name}' o'chirilsinmi?`,
+                        onConfirm: () => deleteWhMutation.mutate(w.id),
+                      })
+                    }
                     className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -533,7 +632,7 @@ export const WarehousePage: React.FC = () => {
               >
                 Bekor
               </button>
-              <button type="submit" className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold">
+              <button type="submit" className="rounded bg-white px-3 py-1.5 text-xs font-semibold">
                 Saqlash
               </button>
             </div>
@@ -661,25 +760,36 @@ export const WarehousePage: React.FC = () => {
             <div className="max-h-96 space-y-2 overflow-y-auto border-y border-slate-200 py-2">
               {docItems.map((item, idx) => (
                 <div key={idx} className="grid grid-cols-12 items-start gap-2 rounded bg-slate-50 p-2 text-xs">
-                  <div className="col-span-12 sm:col-span-5">
+                  <div className={docType === "RECEIPT" ? "col-span-12 sm:col-span-5" : "col-span-12 sm:col-span-7"}>
                     <ReferenceSelect
+                      searchable
                       required
                       value={item.product}
-                      onChange={(val) =>
+                      onChange={(val) => {
+                        const selected = products.find((p) => String(p.id) === val);
                         setDocItems((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, product: val } : row))
-                        )
-                      }
-                      placeholder="Tovar tanlang..."
+                          prev.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  product: val,
+                                  price_usd: selected?.cost_price_usd ?? row.price_usd,
+                                  selling_price_usd: selected?.selling_price_usd ?? row.selling_price_usd,
+                                }
+                              : row
+                          )
+                        );
+                      }}
+                      placeholder="Tovar nomi, SKU yoki shtrix-kod..."
                       options={products.map((p) => ({
                         value: p.id,
-                        label: `${p.sku} — ${p.name}`,
+                        label: `${p.name} — ${p.sku}${p.barcode && p.barcode !== p.sku ? ` (${p.barcode})` : ""}`,
                       }))}
                       onCreateClick={() => setQuickProductRowIdx(idx)}
                       createTitle="Yangi tovar yaratish"
                     />
                   </div>
-                  <div className="col-span-5 sm:col-span-2">
+                  <div className={docType === "RECEIPT" ? "col-span-4 sm:col-span-2" : "col-span-5 sm:col-span-2"}>
                     <NumericInput
                       allowDecimal={false}
                       required
@@ -693,9 +803,9 @@ export const WarehousePage: React.FC = () => {
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
                     />
                   </div>
-                  <div className="col-span-5 sm:col-span-2">
+                  <div className={docType === "RECEIPT" ? "col-span-4 sm:col-span-2" : "col-span-5 sm:col-span-2"}>
                     <NumericInput
-                      placeholder="$ Narxi"
+                      placeholder={docType === "RECEIPT" ? "Tannarx ($)" : "$ Narxi"}
                       value={item.price_usd}
                       onValueChange={(val) =>
                         setDocItems((prev) =>
@@ -705,19 +815,20 @@ export const WarehousePage: React.FC = () => {
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
                     />
                   </div>
-                  <div className="col-span-10 sm:col-span-2">
-                    <input
-                      type="text"
-                      placeholder="S/N (vergul)"
-                      value={item.serialsText}
-                      onChange={(e) =>
-                        setDocItems((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, serialsText: e.target.value } : row))
-                        )
-                      }
-                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
-                    />
-                  </div>
+                  {docType === "RECEIPT" && (
+                    <div className="col-span-4 sm:col-span-2">
+                      <NumericInput
+                        placeholder="Sotuv ($)"
+                        value={item.selling_price_usd}
+                        onValueChange={(val) =>
+                          setDocItems((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, selling_price_usd: val } : row))
+                          )
+                        }
+                        className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                      />
+                    </div>
+                  )}
                   <div className="col-span-2 flex justify-end sm:col-span-1">
                     {docItems.length > 1 && (
                       <button
@@ -740,7 +851,7 @@ export const WarehousePage: React.FC = () => {
                 onClick={() =>
                   setDocItems((prev) => [
                     ...prev,
-                    { product: "", quantity: "1", price_usd: "0.00", serialsText: "" },
+                    { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
                   ])
                 }
                 className="flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
@@ -758,7 +869,7 @@ export const WarehousePage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={createDocMutation.isPending}
-                  className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-semibold text-slate-900"
+                  className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
                 >
                   Qoralama saqlash
                 </button>
@@ -846,6 +957,17 @@ export const WarehousePage: React.FC = () => {
             handleBarcodeScan(code);
           }}
           onClose={() => setScannerOpen(false)}
+        />
+      )}
+      {confirmState && (
+        <ConfirmModal
+          open
+          message={confirmState.message}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            confirmState.onConfirm();
+            setConfirmState(null);
+          }}
         />
       )}
     </div>

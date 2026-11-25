@@ -8,6 +8,7 @@ export interface User {
   email: string;
   phone: string;
   role: UserRole;
+  allowed_tabs?: TabKey[];
   is_active: boolean;
   is_superuser?: boolean;
 }
@@ -79,6 +80,7 @@ export interface WarehouseDocumentItem {
   quantity: number;
   system_quantity?: number | null;
   price_usd: string;
+  selling_price_usd?: string | null;
   serial_numbers: string[];
 }
 
@@ -157,6 +159,7 @@ export interface Sale {
     quantity: number;
     price_usd: string;
     price_uzs: string;
+    cost_usd?: string;
     serial_number_str: string | null;
   }>;
 }
@@ -171,13 +174,35 @@ export type TabKey =
   | "finance"
   | "reports"
   | "users"
+  | "trash"
   | "settings";
+
+export type TrashEntityType =
+  | "product"
+  | "category"
+  | "warehouse_document"
+  | "warehouse"
+  | "customer"
+  | "supplier"
+  | "user";
+
+export interface TrashItem {
+  entity_type: TrashEntityType;
+  entity_label: string;
+  id: number;
+  title: string;
+  subtitle: string;
+  deleted_at: string | null;
+  deleted_by_name: string | null;
+}
 
 export interface AppSettings {
   appTitle: string;
   logoDataUrl: string;
   autoPrintReceipt: boolean;
   receiptWidthMm: "58" | "76" | "80";
+  uiFontSize: "sm" | "md" | "lg" | "xl";
+  theme: "light" | "dark" | "system";
   storeName: string;
   storeSubtitle: string;
   storePhone: string;
@@ -195,7 +220,7 @@ export interface ProductMovement {
   warehouse: string;
   counterparty: string;
   quantity_change: number;
-  price_usd: string;
+  price_usd: string | null;
   price_uzs: string | null;
 }
 

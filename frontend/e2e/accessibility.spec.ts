@@ -56,14 +56,18 @@ test.describe("Accessibility (WCAG 2.2 AA)", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
 
-    // Asosiy bo'limlarni aylanib tekshirish
-    const navLabels = [/Tovarlar/i, /Hisobotlar/i, /Savdo \(POS\)/i];
-    for (const label of navLabels) {
-      const navBtn = page.getByRole("button", { name: label }).first();
+    // Asosiy bo'limlarni aylanib tekshirish (hard sleep yo'q — ko'rinadigan elementni kutish)
+    const navTargets: Array<{ nav: RegExp; ready: RegExp }> = [
+      { nav: /Tovarlar/i, ready: /Yangi tovar|Tovarlar/i },
+      { nav: /Hisobotlar/i, ready: /Savdo hisoboti|Hisobotlar/i },
+      { nav: /Savdo \(POS\)/i, ready: /To'lovga o'tish|Savat/i },
+    ];
+    for (const item of navTargets) {
+      const navBtn = page.getByRole("button", { name: item.nav }).first();
       if (await navBtn.isVisible()) {
         await navBtn.click();
-        await page.waitForTimeout(300);
-        await expectNoA11yViolations(page, label.source);
+        await expect(page.getByText(item.ready).first()).toBeVisible();
+        await expectNoA11yViolations(page, item.nav.source);
       }
     }
   });

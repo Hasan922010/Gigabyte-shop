@@ -43,6 +43,7 @@ class WarehouseDocumentItemSerializer(serializers.ModelSerializer):
             "quantity",
             "system_quantity",
             "price_usd",
+            "selling_price_usd",
             "serial_numbers",
         )
         read_only_fields = ("id", "system_quantity")

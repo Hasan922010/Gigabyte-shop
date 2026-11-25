@@ -51,7 +51,8 @@ function buildSheetXml(headers: string[], rows: Array<Array<string | number>>): 
           if (typeof val === "number" && Number.isFinite(val)) {
             return `<c r="${ref}" t="n"><v>${val}</v></c>`;
           }
-          const str = String(val ?? "");
+          const raw = String(val ?? "");
+          const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
           return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(str)}</t></is></c>`;
         })
         .join("");
@@ -216,12 +217,15 @@ async function unzipXlsx(buffer: ArrayBuffer): Promise<Map<string, string>> {
 
   const cdOffset = view.getUint32(eocdOffset + 16, true);
   const totalEntries = view.getUint16(eocdOffset + 10, true);
+  if (totalEntries > 256) throw new Error("XLSX fayl tuzilmasi haddan tashqari katta.");
+  const MAX_XML_BYTES = 20 * 1024 * 1024;
   let ptr = cdOffset;
 
   for (let idx = 0; idx < totalEntries; idx++) {
     if (view.getUint32(ptr, true) !== 0x02014b50) break;
     const method = view.getUint16(ptr + 10, true);
     const compSize = view.getUint32(ptr + 20, true);
+    const uncompSize = view.getUint32(ptr + 24, true);
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
@@ -230,11 +234,17 @@ async function unzipXlsx(buffer: ArrayBuffer): Promise<Map<string, string>> {
     ptr += 46 + nameLen + extraLen + commentLen;
 
     if (!name.endsWith(".xml")) continue;
+    if (uncompSize > MAX_XML_BYTES || compSize > MAX_XML_BYTES) {
+      throw new Error("XLSX ichidagi XML fayl hajmi ruxsat etilgan chegaradan oshdi.");
+    }
     const lNameLen = view.getUint16(localHeaderOffset + 26, true);
     const lExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
     const slice = bytes.subarray(dataStart, dataStart + compSize);
     const plain = method === 0 ? slice : method === 8 ? await inflateRaw(slice) : slice;
+    if (plain.byteLength > MAX_XML_BYTES) {
+      throw new Error("XLSX ichidagi XML fayl hajmi ruxsat etilgan chegaradan oshdi.");
+    }
     result.set(name, dec.decode(plain));
   }
   return result;
@@ -250,6 +260,9 @@ function colIndexFromRef(ref: string): number {
 }
 
 export async function parseXlsx(file: File): Promise<string[][]> {
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("XLSX fayl hajmi 10 MB dan oshmasligi kerak.");
+  }
   const xmlMap = await unzipXlsx(await file.arrayBuffer());
   const parser = new DOMParser();
 

@@ -3,10 +3,10 @@ from decimal import Decimal
 from django.db import models
 from django.db.models import Q
 
-from core.models import TimeStampedModel
+from core.models import SoftDeleteMixin, TimeStampedModel
 
 
-class Category(models.Model):
+class Category(SoftDeleteMixin):
     """Hierarchical product category."""
 
     name = models.CharField(max_length=128)
@@ -26,7 +26,7 @@ class Category(models.Model):
         return self.name
 
 
-class Product(TimeStampedModel):
+class Product(SoftDeleteMixin, TimeStampedModel):
     """Catalog item with USD cost/selling prices and optional S/N tracking."""
 
     name = models.CharField(max_length=255, db_index=True)

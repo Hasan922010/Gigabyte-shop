@@ -4,10 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from core.models import TimeStampedModel
+from core.models import SoftDeleteMixin, TimeStampedModel
 
 
-class Warehouse(models.Model):
+class Warehouse(SoftDeleteMixin):
     """Physical or virtual store/warehouse location."""
 
     name = models.CharField(max_length=128, unique=True)
@@ -51,7 +51,7 @@ class StockBalance(models.Model):
         return f"{self.warehouse.name} | {self.product.sku}: {self.quantity}"
 
 
-class WarehouseDocument(TimeStampedModel):
+class WarehouseDocument(SoftDeleteMixin, TimeStampedModel):
     """1C-style warehouse document header."""
 
     class DocType(models.TextChoices):
@@ -132,6 +132,9 @@ class WarehouseDocumentItem(models.Model):
     quantity = models.IntegerField()
     system_quantity = models.IntegerField(null=True, blank=True)
     price_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    selling_price_usd = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
     serial_numbers = models.JSONField(default=list, blank=True)
 
     class Meta:
@@ -139,4 +142,41 @@ class WarehouseDocumentItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.document.doc_number} | {self.product.sku} x{self.quantity}"
+
+
+class StockBatch(TimeStampedModel):
+    """FIFO cost layer for incoming inventory per warehouse and product."""
+
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name="stock_batches",
+    )
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="stock_batches",
+    )
+    source_document = models.ForeignKey(
+        WarehouseDocument,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_batches",
+    )
+    initial_qty = models.PositiveIntegerField()
+    remaining_qty = models.PositiveIntegerField()
+    unit_cost_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(
+                fields=["warehouse", "product", "created_at", "id"],
+                name="idx_batch_fifo_lookup",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.warehouse.name} | {self.product.sku}: {self.remaining_qty}/{self.initial_qty} @ ${self.unit_cost_usd}"
 

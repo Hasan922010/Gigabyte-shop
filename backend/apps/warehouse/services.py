@@ -12,7 +12,7 @@ from apps.products.models import Product, ProductSerial
 from apps.realtime.events import broadcast_store_event
 from apps.sales.models import Supplier
 from core.models import AuditLog
-from .models import StockBalance, WarehouseDocument
+from .models import StockBalance, StockBatch, WarehouseDocument
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def _lock_stock_balances(pairs: list[tuple[int, int]]) -> dict[tuple[int, int], 
 
 def _validate_serials_count(product: Product, serials: list[str], expected_qty: int) -> list[str]:
     cleaned = [str(s).strip() for s in (serials or []) if str(s).strip()]
-    if not product.has_serial_number:
+    if not product.has_serial_number or not cleaned:
         return []
     if len(cleaned) != expected_qty:
         raise ValidationError(
@@ -91,6 +91,51 @@ def _recalculate_weighted_cost(product: Product, incoming_qty: int, incoming_pri
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
     product.save(update_fields=["cost_price_usd", "updated_at"])
+
+
+def add_fifo_batch(
+    warehouse_id: int,
+    product: Product,
+    qty: int,
+    unit_cost_usd: Decimal,
+    source_document: WarehouseDocument | None = None,
+) -> None:
+    """Record a new FIFO cost layer for incoming inventory."""
+    if qty <= 0:
+        return
+    StockBatch.objects.create(
+        warehouse_id=warehouse_id,
+        product=product,
+        source_document=source_document,
+        initial_qty=qty,
+        remaining_qty=qty,
+        unit_cost_usd=max(Decimal("0.00"), unit_cost_usd),
+    )
+
+
+def consume_fifo_batches(warehouse_id: int, product: Product, qty: int) -> Decimal:
+    """Consume oldest FIFO stock batches first and return total USD cost for qty units."""
+    if qty <= 0:
+        return Decimal("0.00")
+    remaining = qty
+    total_cost = Decimal("0.00")
+    batches = StockBatch.objects.select_for_update().filter(
+        warehouse_id=warehouse_id,
+        product=product,
+        remaining_qty__gt=0,
+    ).order_by("created_at", "id")
+    for batch in batches:
+        if remaining <= 0:
+            break
+        take = min(batch.remaining_qty, remaining)
+        total_cost += Decimal(take) * batch.unit_cost_usd
+        batch.remaining_qty -= take
+        batch.save(update_fields=["remaining_qty", "updated_at"])
+        remaining -= take
+    if remaining > 0:
+        # Fallback for pre-FIFO legacy stock without StockBatch rows.
+        total_cost += Decimal(remaining) * product.cost_price_usd
+    return total_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> WarehouseDocument:
@@ -162,6 +207,18 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
 
                 if doc.doc_type == WarehouseDocument.DocType.RECEIPT:
                     _recalculate_weighted_cost(product, item.quantity, item.price_usd)
+                    if item.selling_price_usd is not None and item.selling_price_usd > Decimal("0"):
+                        product.selling_price_usd = item.selling_price_usd
+                        product.save(update_fields=["selling_price_usd", "updated_at"])
+
+                batch_unit_cost = item.price_usd if item.price_usd > Decimal("0") else product.cost_price_usd
+                add_fifo_batch(
+                    doc.target_warehouse_id,
+                    product,
+                    item.quantity,
+                    batch_unit_cost,
+                    source_document=doc,
+                )
 
                 sb = balances[(doc.target_warehouse_id, product.id)]
                 sb.quantity += item.quantity
@@ -196,6 +253,18 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
                     ProductSerial.objects.filter(id__in=[s.id for s in sn_qs]).update(
                         warehouse_id=doc.target_warehouse_id
                     )
+
+                transferred_cost = consume_fifo_batches(doc.source_warehouse_id, product, item.quantity)
+                transferred_unit_cost = (
+                    (transferred_cost / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                )
+                add_fifo_batch(
+                    doc.target_warehouse_id,
+                    product,
+                    item.quantity,
+                    transferred_unit_cost,
+                    source_document=doc,
+                )
 
                 src_sb.quantity -= item.quantity
                 dst_sb.quantity += item.quantity
@@ -237,6 +306,19 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
                         status=ProductSerial.Status.DEFECTIVE
                     )
 
+                transferred_cost = consume_fifo_batches(doc.source_warehouse_id, product, item.quantity)
+                transferred_unit_cost = (
+                    (transferred_cost / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                )
+                add_fifo_batch(
+                    doc.target_warehouse_id,
+                    product,
+                    item.quantity,
+                    transferred_unit_cost,
+                    source_document=doc,
+                )
+
+                consume_fifo_batches(doc.source_warehouse_id, product, item.quantity)
                 src_sb.quantity -= item.quantity
                 src_sb.save(update_fields=["quantity"])
                 warehouse_updates.setdefault(doc.source_warehouse_id, []).append(
@@ -250,6 +332,12 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
                     raise ValidationError("Haqiqiy soni manfiy bo'lishi mumkin emas.")
                 item.system_quantity = sb.quantity
                 item.save(update_fields=["system_quantity"])
+
+                diff = item.quantity - sb.quantity
+                if diff > 0:
+                    add_fifo_batch(wh_id, product, diff, product.cost_price_usd, source_document=doc)
+                elif diff < 0:
+                    consume_fifo_batches(wh_id, product, abs(diff))
 
                 sb.quantity = item.quantity
                 sb.save(update_fields=["quantity"])

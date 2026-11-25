@@ -11,6 +11,7 @@ import type {
   Sale,
   StockBalance,
   Supplier,
+  TrashItem,
   User,
   Warehouse,
   WarehouseDocument,
@@ -41,6 +42,13 @@ export const authApi = {
   },
   me: async () => {
     const { data } = await api.get<User>("/auth/me/");
+    return data;
+  },
+  resetDatabase: async (password: string, include_catalog = false) => {
+    const { data } = await api.post<{ detail: string; include_catalog: boolean }>(
+      "/auth/reset-database/",
+      { password, include_catalog }
+    );
     return data;
   },
 };
@@ -96,6 +104,25 @@ export const productsApi = {
   },
   createProduct: async (payload: Partial<Product>) => {
     const { data } = await api.post<Product>("/products/items/", payload);
+    return data;
+  },
+  bulkImportProducts: async (
+    items: Array<{
+      name: string;
+      sku?: string;
+      barcode?: string;
+      category_name?: string;
+      cost_price_usd?: string;
+      selling_price_usd?: string;
+      fixed_price_uzs?: string | null;
+      warranty_months?: number;
+      has_serial_number?: boolean;
+    }>
+  ) => {
+    const { data } = await api.post<{ created: number; failed: number }>(
+      "/products/items/bulk-import/",
+      { items }
+    );
     return data;
   },
   updateProduct: async (id: number, payload: Partial<Product>) => {
@@ -228,6 +255,32 @@ export const salesApi = {
     note: string;
   }) => {
     const { data } = await api.post<CashMovement>("/sales/cash-movements/", payload);
+    return data;
+  },
+};
+
+export const trashApi = {
+  list: async (params: { entity_type?: string; search?: string } = {}) => {
+    const { data } = await api.get<TrashItem[]>("/trash/", { params });
+    return data;
+  },
+  restore: async (entity_type: string, id: number) => {
+    const { data } = await api.post<{ detail: string }>("/trash/restore/", { entity_type, id });
+    return data;
+  },
+  permanentDelete: async (entity_type: string, id: number) => {
+    const { data } = await api.post<{ detail: string }>("/trash/permanent-delete/", {
+      entity_type,
+      id,
+    });
+    return data;
+  },
+  empty: async () => {
+    const { data } = await api.post<{
+      deleted_count: number;
+      skipped_count: number;
+      detail: string;
+    }>("/trash/empty/");
     return data;
   },
 };

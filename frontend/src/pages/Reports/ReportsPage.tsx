@@ -169,7 +169,7 @@ export const ReportsPage: React.FC = () => {
         cur.qty += item.quantity;
         cur.revenueUzs += Number(item.price_uzs) * item.quantity * scale;
         cur.revenueUsd += Number(item.price_usd) * item.quantity * scale;
-        cur.costUsd += Number(prod?.cost_price_usd ?? 0) * item.quantity;
+        cur.costUsd += Number(item.cost_usd ?? prod?.cost_price_usd ?? 0) * item.quantity;
         map.set(item.product, cur);
       }
     }
@@ -447,10 +447,10 @@ export const ReportsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveReport("inventory")}
-            className="group flex flex-col items-start rounded-md border border-slate-300 border-t-2 border-t-[#F5C242] bg-white p-4 text-left shadow-xs transition-all hover:border-[#1E40AF] hover:shadow-md"
+            className="group flex flex-col items-start rounded-md border border-slate-300 border-t-2 border-t-[#1E40AF] bg-white p-4 text-left shadow-xs transition-all hover:border-[#1E40AF] hover:shadow-md"
           >
             <div className="flex w-full items-center justify-between">
-              <span className="rounded bg-amber-50 p-2 text-amber-700">
+              <span className="rounded bg-blue-50 p-2 text-[#1E40AF]">
                 <Package className="h-5 w-5" />
               </span>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
@@ -709,7 +709,7 @@ export const ReportsPage: React.FC = () => {
               { key: "cost", header: "Tannarx ($)", align: "right", render: (r) => formatUsd(r.costUsd) },
               {
                 key: "profit",
-                header: "Taxminiy foyda ($)",
+                header: "Foyda (FIFO, $)",
                 align: "right",
                 render: (r) => (
                   <span className={r.revenueUsd - r.costUsd >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-red-700"}>

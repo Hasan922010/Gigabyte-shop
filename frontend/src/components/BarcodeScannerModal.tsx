@@ -108,7 +108,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             />
             <button
               type="submit"
-              className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900"
+              className="rounded bg-white px-3 py-1.5 text-xs font-semibold text-slate-900"
             >
               Qo&apos;shish
             </button>

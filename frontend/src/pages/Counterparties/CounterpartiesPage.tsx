@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Pencil, Plus, Trash2 } from "lucide-react";
+import { History, MessageCircle, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { salesApi } from "../../api/endpoints";
 import { DataGrid } from "../../components/DataGrid";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
 import { toast } from "../../store/useToastStore";
@@ -26,6 +27,7 @@ export const CounterpartiesPage: React.FC = () => {
   // Settlement modal
   const [settling, setSettling] = useState<Customer | Supplier | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Customer | Supplier | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | Supplier | null>(null);
   const [direction, setDirection] = useState<"PAY" | "ACCRUE">("PAY");
   const [payMethod, setPayMethod] = useState<"CASH" | "CARD" | "TRANSFER">("CASH");
   const [amountUzs, setAmountUzs] = useState("0");
@@ -169,7 +171,42 @@ export const CounterpartiesPage: React.FC = () => {
         emptyText={isCustomers ? "Mijozlar topilmadi" : "Ta'minotchilar topilmadi"}
         columns={[
           { key: "full_name", header: "F.I.O / Tashkilot", render: (r) => r.full_name },
-          { key: "phone", header: "Telefon", render: (r) => r.phone },
+          {
+            key: "phone",
+            header: "Telefon",
+            render: (r) => {
+              const digits = r.phone.replace(/\D/g, "");
+              return (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono">{r.phone || "—"}</span>
+                  {digits.length >= 7 && (
+                    <>
+                      <a
+                        href={`tel:+${digits}`}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`${r.full_name} ga qo'ng'iroq qilish`}
+                        title="Qo'ng'iroq"
+                        className="rounded p-0.5 text-[#1E40AF] hover:bg-blue-50"
+                      >
+                        <Phone className="h-3 w-3" />
+                      </a>
+                      <a
+                        href={`https://t.me/+${digits}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`${r.full_name} ga Telegramda yozish`}
+                        title="Telegram"
+                        className="rounded p-0.5 text-sky-600 hover:bg-sky-50"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                      </a>
+                    </>
+                  )}
+                </div>
+              );
+            },
+          },
           {
             key: "debt_uzs",
             header: isCustomers ? "Mijoz qarzi (UZS)" : "Bizning qarz (UZS)",
@@ -231,9 +268,7 @@ export const CounterpartiesPage: React.FC = () => {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (window.confirm(`"${r.full_name}" ni o'chirishni tasdiqlaysizmi?`)) {
-                      deleteMutation.mutate(r.id);
-                    }
+                    setDeleteTarget(r);
                   }}
                   aria-label="O'chirish"
                   className="rounded border border-red-200 p-1 text-red-600 hover:bg-red-50"
@@ -453,6 +488,17 @@ export const CounterpartiesPage: React.FC = () => {
             )}
           </div>
         </Modal>
+      )}
+      {deleteTarget && (
+        <ConfirmModal
+          open
+          message={`"${deleteTarget.full_name}" ni o'chirishni tasdiqlaysizmi?`}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            deleteMutation.mutate(deleteTarget.id);
+            setDeleteTarget(null);
+          }}
+        />
       )}
     </div>
   );

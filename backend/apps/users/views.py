@@ -4,6 +4,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.permissions import IsAdmin
@@ -50,7 +52,10 @@ class CookieTokenRefreshView(TokenRefreshView):
         if not data.get("refresh") and REFRESH_COOKIE_NAME in request.COOKIES:
             data["refresh"] = request.COOKIES[REFRESH_COOKIE_NAME]
         serializer = self.get_serializer(data=data)
-        serializer.is_valid(raise_exception=True)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from exc
         validated = dict(serializer.validated_data)
         new_refresh = validated.pop("refresh", None)
         response = Response(validated, status=status.HTTP_200_OK)
@@ -60,11 +65,19 @@ class CookieTokenRefreshView(TokenRefreshView):
 
 
 class LogoutView(APIView):
-    """Clear the HttpOnly refresh cookie on logout."""
+    """Blacklist the refresh token and clear the HttpOnly refresh cookie on logout."""
 
     permission_classes = [AllowAny]
 
     def post(self, request):
+        raw_refresh = request.COOKIES.get(REFRESH_COOKIE_NAME) or (
+            request.data.get("refresh") if isinstance(request.data, dict) else None
+        )
+        if raw_refresh:
+            try:
+                RefreshToken(str(raw_refresh)).blacklist()
+            except Exception:
+                pass
         response = Response({"detail": "Chiqildi."}, status=status.HTTP_200_OK)
         response.delete_cookie(REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
         return response
@@ -90,4 +103,79 @@ class UserViewSet(viewsets.ModelViewSet):
         if self.action == "create":
             return UserCreateSerializer
         return UserSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.pk == request.user.pk:
+            return Response(
+                {"detail": "Joriy foydalanuvchini o'chirib bo'lmaydi."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        instance.soft_delete(user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ResetDatabaseView(APIView):
+    """Admin-only endpoint to wipe test documents/movements before starting live operations."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        from decimal import Decimal
+        from django.db import transaction
+        from core.models import AuditLog
+        from apps.products.models import Category, Product, ProductSerial
+        from apps.sales.models import (
+            CashMovement,
+            CashShift,
+            Customer,
+            DebtLedger,
+            Sale,
+            SaleItem,
+            Supplier,
+        )
+        from apps.warehouse.models import StockBalance, StockBatch, WarehouseDocument, WarehouseDocumentItem
+
+        password = str(request.data.get("password") or "")
+        if not password or not request.user.check_password(password):
+            return Response(
+                {"detail": "Admin paroli noto'g'ri."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        include_catalog = bool(request.data.get("include_catalog", False))
+
+        with transaction.atomic():
+            CashMovement.objects.all().delete()
+            DebtLedger.objects.all().delete()
+            SaleItem.objects.all().delete()
+            Sale.objects.all().delete()
+            CashShift.objects.all().delete()
+            ProductSerial.objects.all().delete()
+            WarehouseDocumentItem.objects.all().delete()
+            WarehouseDocument.all_objects.all().delete()
+            StockBatch.objects.all().delete()
+            StockBalance.objects.all().delete()
+            Customer.objects.update(debt_uzs=Decimal("0.00"))
+            Supplier.objects.update(debt_uzs=Decimal("0.00"), debt_usd=Decimal("0.00"))
+
+            if include_catalog:
+                Product.all_objects.all().delete()
+                Category.all_objects.all().delete()
+                Customer.all_objects.all().delete()
+                Supplier.all_objects.all().delete()
+
+            AuditLog.objects.all().delete()
+            AuditLog.objects.create(
+                user=request.user,
+                action="SYSTEM_RESET",
+                entity_type="Database",
+                entity_id="all",
+                after={"include_catalog": include_catalog},
+            )
+
+        return Response(
+            {"detail": "Ma'lumotlar bazasi muvaffaqiyatli tozalandi.", "include_catalog": include_catalog},
+            status=status.HTTP_200_OK,
+        )
 

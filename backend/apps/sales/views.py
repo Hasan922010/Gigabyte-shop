@@ -4,7 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.permissions import IsCashierOrAdmin
+from core.permissions import IsAdmin, IsCashierOrAdmin
 from .models import CashMovement, CashShift, Customer, DebtLedger, Sale, Supplier
 from .serializers import (
     CashMovementSerializer,
@@ -36,6 +36,9 @@ class CustomerViewSet(viewsets.ModelViewSet):
     serializer_class = CustomerSerializer
     permission_classes = [IsCashierOrAdmin]
     search_fields = ["full_name", "phone"]
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
 
     @action(detail=True, methods=["post"], url_path="pay-debt")
     def pay_debt(self, request, pk=None):
@@ -94,9 +97,14 @@ class SupplierViewSet(viewsets.ModelViewSet):
     search_fields = ["full_name", "phone"]
 
     def get_permissions(self):
-        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+        if self.request.method in ("GET", "HEAD", "OPTIONS") or self.action == "create":
             return [IsAuthenticated()]
+        if self.action == "destroy":
+            return [IsAdmin()]
         return [IsCashierOrAdmin()]
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
 
     @action(detail=True, methods=["post"], url_path="settle")
     def settle(self, request, pk=None):

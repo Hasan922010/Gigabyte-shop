@@ -92,9 +92,18 @@ class SaleItemSerializer(serializers.ModelSerializer):
             "quantity",
             "price_usd",
             "price_uzs",
+            "cost_usd",
             "serial_number",
             "serial_number_str",
         )
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not (user and (user.is_superuser or getattr(user, "role", None) in ("ADMIN", "WAREHOUSE"))):
+            data.pop("cost_usd", None)
+        return data
 
 
 class SaleSerializer(serializers.ModelSerializer):

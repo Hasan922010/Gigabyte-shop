@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 from apps.currency.models import CurrencyRate
 from apps.products.models import Category, Product, ProductSerial
 from apps.warehouse.models import StockBalance, Warehouse
-from .models import Customer
+from .models import Customer, Supplier
 
 User = get_user_model()
 
@@ -261,7 +261,7 @@ class SalesPOSFlowTests(APITestCase):
         self.client.post(reverse("shift_open"), {"opening_cash_uzs": "0.00"}, format="json")
         cust = self.client.post(
             reverse("customer-list"),
-            {"full_name": "Ali Valiyev", "phone": "+998901234567"},
+            {"full_name": "Vali Aliyev", "phone": "+998901234599"},
             format="json",
         ).data
         Customer.objects.filter(pk=cust["id"]).update(debt_uzs=Decimal("100000.00"))

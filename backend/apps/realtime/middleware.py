@@ -1,5 +1,6 @@
 from channels.db import database_sync_to_async
 from channels.middleware import BaseMiddleware
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -18,15 +19,19 @@ def get_user_from_token(raw_token: str):
 
 
 class JWTAuthMiddleware(BaseMiddleware):
-    """Authenticate WebSocket connections via Authorization Bearer header (never URL query string)."""
+    """Validate WebSocket Origin header and authenticate via Authorization Bearer header."""
 
     async def __call__(self, scope, receive, send):
-        raw_token = None
         headers = dict(scope.get("headers", []))
-        auth_header = headers.get(b"authorization", b"").decode("utf-8")
+        origin = headers.get(b"origin", b"").decode("utf-8", errors="ignore").strip()
+        if origin and origin not in settings.CORS_ALLOWED_ORIGINS:
+            await send({"type": "websocket.close", "code": 4003})
+            return
+
+        raw_token = None
+        auth_header = headers.get(b"authorization", b"").decode("utf-8", errors="ignore")
         if auth_header.startswith("Bearer "):
             raw_token = auth_header.split(" ", 1)[1].strip()
 
         scope["user"] = await get_user_from_token(raw_token) if raw_token else AnonymousUser()
         return await super().__call__(scope, receive, send)
-

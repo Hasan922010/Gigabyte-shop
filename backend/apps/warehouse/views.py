@@ -22,6 +22,9 @@ class WarehouseViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         return [IsAdmin()]
 
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
+
 
 class StockBalanceListView(generics.ListAPIView):
     queryset = StockBalance.objects.select_related("warehouse", "product").all()
@@ -63,7 +66,8 @@ class WarehouseDocumentViewSet(viewsets.ModelViewSet):
                 {"error": {"code": "CANNOT_DELETE_POSTED", "message": "Faqat DRAFT hujjatni o'chirish mumkin."}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return super().destroy(request, *args, **kwargs)
+        doc.soft_delete(user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="post")
     def post_document(self, request, pk=None):

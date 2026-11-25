@@ -3,7 +3,7 @@ FROM node:22-alpine
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
-RUN npm install
+RUN npm config set fetch-retries 5 && npm config set fetch-retry-mintimeout 20000 && npm install
 
 COPY . .
 

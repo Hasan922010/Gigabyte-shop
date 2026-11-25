@@ -1,19 +1,43 @@
-import React, { useEffect } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { authApi } from "./api/endpoints";
 import { LoginScreen } from "./components/LoginScreen";
 import { MainLayout } from "./layouts/MainLayout";
-import { CurrencyPage } from "./pages/Currency/CurrencyPage";
-import { CounterpartiesPage } from "./pages/Counterparties/CounterpartiesPage";
-import { DashboardPage } from "./pages/Dashboard/DashboardPage";
-import { FinancePage } from "./pages/Finance/FinancePage";
-import { POSPage } from "./pages/POS/POSPage";
-import { ProductsPage } from "./pages/Products/ProductsPage";
-import { ReportsPage } from "./pages/Reports/ReportsPage";
-import { SettingsPage } from "./pages/Settings/SettingsPage";
-import { UsersPage } from "./pages/Users/UsersPage";
-import { WarehousePage } from "./pages/Warehouse/WarehousePage";
-import { useAppStore } from "./store/useAppStore";
+import { applyTheme, applyUiFontSize, useAppStore } from "./store/useAppStore";
 import type { TabKey } from "./types";
+import { getAllowedTabs } from "./utils/permissions";
+
+const DashboardPage = lazy(() =>
+  import("./pages/Dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
+);
+const POSPage = lazy(() => import("./pages/POS/POSPage").then((m) => ({ default: m.POSPage })));
+const ProductsPage = lazy(() =>
+  import("./pages/Products/ProductsPage").then((m) => ({ default: m.ProductsPage }))
+);
+const WarehousePage = lazy(() =>
+  import("./pages/Warehouse/WarehousePage").then((m) => ({ default: m.WarehousePage }))
+);
+const CounterpartiesPage = lazy(() =>
+  import("./pages/Counterparties/CounterpartiesPage").then((m) => ({ default: m.CounterpartiesPage }))
+);
+const FinancePage = lazy(() =>
+  import("./pages/Finance/FinancePage").then((m) => ({ default: m.FinancePage }))
+);
+const ReportsPage = lazy(() =>
+  import("./pages/Reports/ReportsPage").then((m) => ({ default: m.ReportsPage }))
+);
+const CurrencyPage = lazy(() =>
+  import("./pages/Currency/CurrencyPage").then((m) => ({ default: m.CurrencyPage }))
+);
+const UsersPage = lazy(() =>
+  import("./pages/Users/UsersPage").then((m) => ({ default: m.UsersPage }))
+);
+const TrashPage = lazy(() =>
+  import("./pages/Trash/TrashPage").then((m) => ({ default: m.TrashPage }))
+);
+const SettingsPage = lazy(() =>
+  import("./pages/Settings/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
 
 const PAGE_BY_KEY: Record<TabKey, React.ReactNode> = {
   dashboard: <DashboardPage />,
@@ -25,32 +49,60 @@ const PAGE_BY_KEY: Record<TabKey, React.ReactNode> = {
   reports: <ReportsPage />,
   currency: <CurrencyPage />,
   users: <UsersPage />,
+  trash: <TrashPage />,
   settings: <SettingsPage />,
 };
 
 export const App: React.FC = () => {
   const user = useAppStore((s) => s.user);
+  const setUser = useAppStore((s) => s.setUser);
   const openTabs = useAppStore((s) => s.openTabs);
   const activeTabId = useAppStore((s) => s.activeTabId);
+  const uiFontSize = useAppStore((s) => s.settings.uiFontSize);
+  const theme = useAppStore((s) => s.settings.theme);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    applyUiFontSize(uiFontSize);
+  }, [uiFontSize]);
+
+  useEffect(() => {
+    applyTheme(theme);
+    if (theme !== "system") return;
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    mq?.addEventListener?.("change", onChange);
+    return () => mq?.removeEventListener?.("change", onChange);
+  }, [theme]);
 
   useEffect(() => {
     if (!user) {
       queryClient.clear();
+      return;
     }
-  }, [user, queryClient]);
+    authApi
+      .me()
+      .then((fresh) => setUser(fresh))
+      .catch(() => {});
+  }, [user?.id, queryClient, setUser]);
 
   if (!user) {
     return <LoginScreen />;
   }
 
+  const allowedTabs = getAllowedTabs(user);
+
   return (
     <MainLayout>
-      {openTabs.map((tab) => (
-        <div key={tab.id} className={tab.id === activeTabId ? "h-full" : "hidden"}>
-          {PAGE_BY_KEY[tab.key]}
-        </div>
-      ))}
+      <Suspense fallback={<div className="p-6 text-center text-xs text-slate-600">Yuklanmoqda...</div>}>
+        {openTabs
+          .filter((tab) => allowedTabs.includes(tab.key))
+          .map((tab) => (
+            <div key={tab.id} className={tab.id === activeTabId ? "h-full" : "hidden"}>
+              {PAGE_BY_KEY[tab.key]}
+            </div>
+          ))}
+      </Suspense>
     </MainLayout>
   );
 };

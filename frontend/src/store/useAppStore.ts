@@ -1,11 +1,33 @@
 import { create } from "zustand";
 import type { AppSettings, OpenTab, TabKey, User } from "../types";
 
+export const UI_FONT_PX: Record<AppSettings["uiFontSize"], string> = {
+  sm: "14px",
+  md: "16px",
+  lg: "18px",
+  xl: "20px",
+};
+
+export function applyUiFontSize(size: AppSettings["uiFontSize"]): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.style.fontSize = UI_FONT_PX[size] ?? "16px";
+  }
+}
+
+export function applyTheme(theme: AppSettings["theme"]): void {
+  if (typeof document === "undefined") return;
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+  const isDark = theme === "dark" || (theme === "system" && prefersDark);
+  document.documentElement.classList.toggle("dark", isDark);
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   appTitle: "Gigabayte",
   logoDataUrl: "",
   autoPrintReceipt: false,
   receiptWidthMm: "76",
+  uiFontSize: "md",
+  theme: "light",
   storeName: "GIGABAYTE",
   storeSubtitle: "Kompyuter va texnika savdosi",
   storePhone: "",
@@ -36,6 +58,7 @@ interface AppState {
   settings: AppSettings;
 
   setAuth: (user: User, access: string, refresh: string) => void;
+  setUser: (user: User) => void;
   logout: () => void;
   setActiveWarehouseId: (id: number) => void;
   setShopRate: (rate: number) => void;
@@ -74,6 +97,11 @@ export const useAppStore = create<AppState>((set) => ({
   setAuth: (user, access, refresh = "") => {
     localStorage.setItem("gb_user", JSON.stringify(user));
     set({ user, accessToken: access, refreshToken: refresh || null });
+  },
+
+  setUser: (user) => {
+    localStorage.setItem("gb_user", JSON.stringify(user));
+    set({ user });
   },
 
   logout: () => {

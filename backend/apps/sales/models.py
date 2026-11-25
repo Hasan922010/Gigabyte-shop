@@ -4,10 +4,10 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from core.models import TimeStampedModel
+from core.models import SoftDeleteMixin, TimeStampedModel
 
 
-class Customer(TimeStampedModel):
+class Customer(SoftDeleteMixin, TimeStampedModel):
     """Store customer with UZS/USD debt tracking (Nasiya)."""
 
     full_name = models.CharField(max_length=255, db_index=True)
@@ -28,7 +28,7 @@ class Customer(TimeStampedModel):
         return f"{self.full_name} ({self.phone})"
 
 
-class Supplier(TimeStampedModel):
+class Supplier(SoftDeleteMixin, TimeStampedModel):
     """Store supplier with UZS/USD balance tracking (accounts payable)."""
 
     full_name = models.CharField(max_length=255, db_index=True)
@@ -153,6 +153,7 @@ class SaleItem(models.Model):
     quantity = models.PositiveIntegerField()
     price_usd = models.DecimalField(max_digits=12, decimal_places=2)
     price_uzs = models.DecimalField(max_digits=15, decimal_places=2)
+    cost_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     serial_number = models.ForeignKey(
         "products.ProductSerial",
         on_delete=models.PROTECT,

@@ -15,6 +15,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "role",
+            "allowed_tabs",
             "is_active",
             "is_superuser",
         )
@@ -26,7 +27,18 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "username", "password", "first_name", "last_name", "email", "phone", "role", "is_active")
+        fields = (
+            "id",
+            "username",
+            "password",
+            "first_name",
+            "last_name",
+            "email",
+            "phone",
+            "role",
+            "allowed_tabs",
+            "is_active",
+        )
         read_only_fields = ("id",)
 
     def create(self, validated_data):

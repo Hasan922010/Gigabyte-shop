@@ -1,3 +1,6 @@
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
@@ -28,6 +31,9 @@ class CategoryViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         return [IsWarehouseOrAdmin()]
 
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
+
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.select_related("category").all()
@@ -40,6 +46,9 @@ class ProductViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         return [IsWarehouseOrAdmin()]
 
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
+
     def get_serializer_class(self):
         user = self.request.user
         if user.is_superuser or getattr(user, "role", None) in ("ADMIN", "WAREHOUSE"):
@@ -50,6 +59,88 @@ class ProductViewSet(viewsets.ModelViewSet):
         ctx = super().get_serializer_context()
         ctx["shop_rate"] = get_shop_rate_for_context()
         return ctx
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(user=self.request.user)
+
+    @action(detail=False, methods=["post"], url_path="bulk-import")
+    def bulk_import(self, request):
+        """Bulk-create products from parsed XLSX rows in one request."""
+        items = request.data.get("items")
+        if not isinstance(items, list) or not items:
+            return Response(
+                {"detail": "items ro'yxati bo'sh bo'lmasligi kerak."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(items) > 2000:
+            return Response(
+                {"detail": "Bir martada ko'pi bilan 2000 ta tovar import qilish mumkin."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            cat_map = {c.name.strip().lower(): c.id for c in Category.objects.all()}
+            existing_skus = set(Product.all_objects.values_list("sku", flat=True))
+            existing_barcodes = set(Product.all_objects.values_list("barcode", flat=True))
+
+            to_create = []
+            failed = 0
+            for idx, row in enumerate(items):
+                if not isinstance(row, dict):
+                    failed += 1
+                    continue
+                name = str(row.get("name") or "").strip()[:255]
+                if not name:
+                    failed += 1
+                    continue
+                sku = str(row.get("sku") or "").strip()[:64] or f"ART-{idx + 1:04d}"
+                barcode = str(row.get("barcode") or "").strip()[:64] or f"478{idx + 1:010d}"
+                if sku in existing_skus or barcode in existing_barcodes:
+                    failed += 1
+                    continue
+
+                cat_name = str(row.get("category_name") or "").strip()[:128] or "Umumiy"
+                cat_key = cat_name.lower()
+                cat_id = cat_map.get(cat_key)
+                if not cat_id:
+                    cat_obj = Category.objects.create(name=cat_name)
+                    cat_id = cat_obj.id
+                    cat_map[cat_key] = cat_id
+
+                try:
+                    cost_usd = max(Decimal("0"), Decimal(str(row.get("cost_price_usd") or "0")))
+                    sell_usd = max(Decimal("0"), Decimal(str(row.get("selling_price_usd") or "0")))
+                    fixed_raw = row.get("fixed_price_uzs")
+                    fixed_uzs = (
+                        Decimal(str(fixed_raw))
+                        if fixed_raw not in (None, "", 0, "0") and Decimal(str(fixed_raw)) > 0
+                        else None
+                    )
+                    warranty = max(0, int(row.get("warranty_months") or 12))
+                except (InvalidOperation, ValueError, TypeError):
+                    failed += 1
+                    continue
+
+                existing_skus.add(sku)
+                existing_barcodes.add(barcode)
+                to_create.append(
+                    Product(
+                        name=name,
+                        sku=sku,
+                        barcode=barcode,
+                        category_id=cat_id,
+                        cost_price_usd=cost_usd,
+                        selling_price_usd=sell_usd,
+                        fixed_price_uzs=fixed_uzs,
+                        warranty_months=warranty,
+                        has_serial_number=bool(row.get("has_serial_number")),
+                    )
+                )
+
+            if to_create:
+                Product.objects.bulk_create(to_create, batch_size=500)
+
+        return Response({"created": len(to_create), "failed": failed}, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["get"], url_path="by-barcode/(?P<barcode>[^/.]+)")
     def by_barcode(self, request, barcode=None):
@@ -64,6 +155,10 @@ class ProductViewSet(viewsets.ModelViewSet):
         from apps.warehouse.models import WarehouseDocument, WarehouseDocumentItem
 
         product = self.get_object()
+        can_view_cost = request.user.is_superuser or getattr(request.user, "role", None) in (
+            "ADMIN",
+            "WAREHOUSE",
+        )
         rows = []
 
         doc_items = (
@@ -109,9 +204,13 @@ class ProductViewSet(viewsets.ModelViewSet):
                     "doc_type": doc.doc_type,
                     "doc_number": doc.doc_number,
                     "warehouse": " → ".join(wh_parts) if wh_parts else "—",
-                    "counterparty": doc.supplier.full_name if doc.supplier else "—",
+                    "counterparty": (
+                        (doc.supplier.full_name if doc.supplier else "—")
+                        if can_view_cost
+                        else "—"
+                    ),
                     "quantity_change": qty_change,
-                    "price_usd": str(item.price_usd),
+                    "price_usd": str(item.price_usd) if can_view_cost else None,
                     "price_uzs": None,
                 }
             )

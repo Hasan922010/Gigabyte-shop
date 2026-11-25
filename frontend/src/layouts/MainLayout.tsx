@@ -10,6 +10,7 @@ import {
   Package,
   Settings,
   ShoppingCart,
+  Trash2,
   Users,
   Wallet,
   Warehouse as WarehouseIcon,
@@ -24,6 +25,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { TabKey } from "../types";
 import { formatUzs } from "../utils/format";
 import { USER_ROLE_LABELS, translateLabel } from "../utils/labels";
+import { getAllowedTabs } from "../utils/permissions";
 
 interface NavItem {
   key: TabKey;
@@ -40,6 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: "finance", label: "Kassa va Nasiya", icon: <Wallet className="h-4 w-4" /> },
   { key: "reports", label: "Hisobotlar", icon: <BarChart3 className="h-4 w-4" /> },
   { key: "currency", label: "Valyuta kursi", icon: <DollarSign className="h-4 w-4" /> },
+  { key: "trash", label: "Karzina", icon: <Trash2 className="h-4 w-4" /> },
   { key: "settings", label: "Sozlamalar", icon: <Settings className="h-4 w-4" /> },
 ];
 
@@ -66,10 +69,14 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   const activeWarehouseId = useAppStore((s) => s.activeWarehouseId);
   const setActiveWarehouseId = useAppStore((s) => s.setActiveWarehouseId);
   const wsConnected = useAppStore((s) => s.wsConnected);
-  const appTitle = useAppStore((s) => s.settings.appTitle);
-  const logoDataUrl = useAppStore((s) => s.settings.logoDataUrl);
-  const isAdmin = Boolean(user?.is_superuser || user?.role === "ADMIN");
-  const navItems = isAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
+  const settings = useAppStore((s) => s.settings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
+  const appTitle = settings.appTitle;
+  const logoDataUrl = settings.logoDataUrl;
+  const allowedTabs = getAllowedTabs(user);
+  const navItems = [...NAV_ITEMS, ADMIN_NAV_ITEM].filter((item) =>
+    allowedTabs.includes(item.key)
+  );
 
   const { data: rateData } = useQuery({
     queryKey: ["currency", "current"],
@@ -107,7 +114,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
       {/* Left Sidebar (Desktop) */}
       <aside className="hidden w-52 shrink-0 flex-col border-r border-slate-300 bg-white print:hidden md:flex">
-        <div className="flex h-11 items-center gap-2 border-b border-slate-200 bg-[#F5C242] px-3">
+        <div className="flex h-11 items-center gap-2 border-b border-slate-200 bg-white px-3">
           {logoDataUrl && (
             <img src={logoDataUrl} alt="Logo" className="h-6 w-6 shrink-0 rounded object-contain" />
           )}
@@ -149,9 +156,24 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top 1C Tabs Bar + Status */}
-        <header className="flex h-11 shrink-0 items-center justify-between border-b border-slate-300 bg-white px-2 print:hidden">
-          <nav aria-label="Ochiq bo'limlar" className="flex items-center gap-1 overflow-x-auto">
+        {/* Top App Bar (Mobile native header + Desktop 1C Tabs Bar) */}
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-300 bg-white px-3 print:hidden md:h-11 md:px-2">
+          {/* Mobile App Title */}
+          <div className="flex min-w-0 items-center gap-2 md:hidden">
+            {logoDataUrl ? (
+              <img src={logoDataUrl} alt="Logo" className="h-7 w-7 shrink-0 rounded-lg object-contain" />
+            ) : (
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1E40AF] text-xs font-bold text-white">
+                {(appTitle || "G")[0]}
+              </span>
+            )}
+            <span className="truncate text-sm font-bold text-slate-900">
+              {openTabs.find((t) => t.id === activeTabId)?.title ?? (appTitle || "Gigabayte")}
+            </span>
+          </div>
+
+          {/* Desktop 1C Tabs */}
+          <nav aria-label="Ochiq bo'limlar" className="hidden items-center gap-1 overflow-x-auto md:flex">
             {openTabs.map((tab) => {
               const isActive = tab.id === activeTabId;
               return (
@@ -186,12 +208,12 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2 pl-2 text-xs">
+          <div className="flex shrink-0 items-center gap-1.5 pl-2 text-xs md:gap-2">
             <select
               aria-label="Aktiv ombor"
               value={activeWarehouseId ?? ""}
               onChange={(e) => setActiveWarehouseId(Number(e.target.value))}
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              className="max-w-[115px] truncate rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs md:max-w-none md:rounded"
             >
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -199,27 +221,38 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                 </option>
               ))}
             </select>
-            <div className="hidden rounded bg-amber-100 px-2 py-1 font-mono font-semibold text-amber-900 sm:block">
+            <div className="hidden rounded bg-blue-50 px-2 py-1 font-mono font-semibold text-[#1E40AF] sm:block">
               $1 = {shopRate ? formatUzs(shopRate) : "—"}
             </div>
             <span
               title={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
               aria-label={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${
                 wsConnected ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
               }`}
             >
               {wsConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
               <span className="hidden lg:inline">{wsConnected ? "Onlayn" : "Oflayn"}</span>
             </span>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Mobil profil"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1E40AF] text-xs font-bold text-white md:hidden"
+            >
+              {(user?.first_name || user?.username || "U")[0].toUpperCase()}
+            </button>
           </div>
         </header>
 
         {/* Active Page Body */}
-        <main id="main-content" className="flex-1 overflow-y-auto p-3 pb-20 md:pb-3">{children}</main>
+        <main id="main-content" className="flex-1 overflow-y-auto p-3 pb-24 md:pb-3">{children}</main>
 
-        {/* Mobile Bottom Navigation */}
-        <nav aria-label="Mobil menyu" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-300 bg-white print:hidden md:hidden">
+        {/* Mobile App Bottom Tab Bar */}
+        <nav
+          aria-label="Mobil menyu"
+          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur-sm print:hidden md:hidden"
+        >
           {navItems.slice(0, 4).map((item) => {
             const active = activeTabId === item.key;
             return (
@@ -229,66 +262,144 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                   setMobileMenuOpen(false);
                   openTab(item.key, item.label);
                 }}
-                className={`flex flex-1 flex-col items-center py-2 text-[10px] ${
-                  active ? "font-semibold text-[#1E40AF]" : "text-slate-700"
+                className={`flex min-h-[48px] flex-1 flex-col items-center justify-center rounded-xl py-1 text-[10px] transition-transform active:scale-95 ${
+                  active ? "font-bold text-[#1E40AF]" : "text-slate-600"
                 }`}
               >
-                {item.icon}
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                    active ? "bg-blue-50 text-[#1E40AF]" : ""
+                  }`}
+                >
+                  {item.icon}
+                </span>
                 <span className="mt-0.5 truncate">{item.label.split(" ")[0]}</span>
               </button>
             );
           })}
           <button
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="flex flex-1 flex-col items-center py-2 text-[10px] text-slate-700"
+            className={`flex min-h-[48px] flex-1 flex-col items-center justify-center rounded-xl py-1 text-[10px] transition-transform active:scale-95 ${
+              mobileMenuOpen ? "font-bold text-[#1E40AF]" : "text-slate-600"
+            }`}
           >
-            <Menu className="h-4 w-4" />
-            <span className="mt-0.5">Menyu</span>
+            <span
+              className={`flex h-7 w-11 items-center justify-center rounded-full ${
+                mobileMenuOpen ? "bg-blue-50 text-[#1E40AF]" : ""
+              }`}
+            >
+              <Menu className="h-4 w-4" />
+            </span>
+            <span className="mt-0.5">Profil</span>
           </button>
         </nav>
 
-        {/* Mobile Full Drawer */}
+        {/* Mobile App Profile & Launcher Sheet */}
         {mobileMenuOpen && (
           <div
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-50 flex items-end bg-black/40 md:hidden"
+            className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-[1px] md:hidden"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full rounded-t-lg border-t border-slate-300 bg-white p-4 shadow-xl"
+              className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl border-t border-slate-200 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2.5 shadow-2xl"
             >
-              <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2 text-xs">
-                <span className="font-bold text-slate-900">
-                  {user?.username} ({user?.is_superuser ? "Administrator" : user?.role ? translateLabel(USER_ROLE_LABELS, user.role) : ""})
-                </span>
-                <span className="rounded bg-amber-100 px-2 py-0.5 font-mono font-semibold text-amber-900">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300" />
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1E40AF] text-sm font-bold text-white">
+                    {(user?.first_name || user?.username || "U")[0].toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
+                      {user?.first_name ? `${user.first_name} ${user.last_name}`.trim() : user?.username}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      @{user?.username} •{" "}
+                      {user?.is_superuser
+                        ? "Administrator"
+                        : user?.role
+                          ? translateLabel(USER_ROLE_LABELS, user.role)
+                          : ""}
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 font-mono text-[11px] font-semibold text-[#1E40AF]">
                   $1 = {shopRate ? formatUzs(shopRate) : "—"}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                {navItems.map((item) => (
+
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-slate-600">Tema:</span>
                   <button
-                    key={item.key}
-                    onClick={() => {
-                      openTab(item.key, item.label);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`flex items-center gap-2 rounded border px-3 py-2.5 text-xs font-medium ${
-                      activeTabId === item.key
-                        ? "border-[#1E40AF] bg-blue-50 text-[#1E40AF]"
-                        : "border-slate-200 text-slate-700"
-                    }`}
+                    type="button"
+                    onClick={() =>
+                      updateSettings({ theme: settings.theme === "dark" ? "light" : "dark" })
+                    }
+                    className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-800"
                   >
-                    {item.icon}
-                    <span>{item.label}</span>
+                    {settings.theme === "dark" ? "Yorug'" : "Qorong'i"}
                   </button>
-                ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-medium text-slate-600">Shrift:</span>
+                  {(
+                    [
+                      ["sm", "A-"],
+                      ["md", "A"],
+                      ["lg", "A+"],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updateSettings({ uiFontSize: val })}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                        settings.uiFontSize === val
+                          ? "bg-[#1E40AF] text-white"
+                          : "border border-slate-300 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {navItems.map((item) => {
+                  const active = activeTabId === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      onClick={() => {
+                        openTab(item.key, item.label);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center text-[11px] font-semibold transition-transform active:scale-95 ${
+                        active
+                          ? "border-[#1E40AF] bg-blue-50 text-[#1E40AF]"
+                          : "border-slate-200 bg-white text-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                          active ? "bg-[#1E40AF] text-white" : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="line-clamp-1">{item.label.split(" ")[0]}</span>
+                    </button>
+                  );
+                })}
               </div>
               <button
                 onClick={logout}
-                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded border border-red-300 py-2 text-xs font-semibold text-red-700"
+                className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-700 active:scale-[0.99]"
               >
-                <LogOut className="h-3.5 w-3.5" /> Tizimdan chiqish
+                <LogOut className="h-4 w-4" /> Tizimdan chiqish
               </button>
             </div>
           </div>

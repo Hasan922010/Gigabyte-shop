@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gigabayte}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gigabayte_secret}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
     command: redis-server --appendonly yes
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -31,12 +31,14 @@ services:
       retries: 5
 
   backend:
+    image: gigabayte-backend:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
@@ -55,12 +57,11 @@ services:
              uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
 
   celery_worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: gigabayte-backend:latest
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
@@ -75,12 +76,11 @@ services:
     command: celery -A config worker -l INFO
 
   celery_beat:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: gigabayte-backend:latest
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       POSTGRES_HOST: postgres
       REDIS_URL: redis://redis:6379/0
@@ -95,6 +95,7 @@ services:
     command: celery -A config beat -l INFO
 
   frontend:
+    image: gigabayte-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile

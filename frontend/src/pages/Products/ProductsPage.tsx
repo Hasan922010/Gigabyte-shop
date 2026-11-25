@@ -1,10 +1,13 @@
 import React, { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, History, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { Download, History, Loader2, Pencil, Percent, Plus, Printer, QrCode, Trash2, Upload } from "lucide-react";
 import { productsApi } from "../../api/endpoints";
 import { DataGrid } from "../../components/DataGrid";
+import { QrLabelsModal } from "../../components/QrLabelsModal";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
+import { QueryErrorBanner } from "../../components/ui/primitives";
 import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { Category, Product, ProductMovement } from "../../types";
@@ -16,6 +19,13 @@ export const ProductsPage: React.FC = () => {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"products" | "categories">("products");
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
+  const [tagProduct, setTagProduct] = useState<Product | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [qrProducts, setQrProducts] = useState<Product[] | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
   const user = useAppStore((s) => s.user);
   const shopRate = useAppStore((s) => s.shopRate);
   const queryClient = useQueryClient();
@@ -67,10 +77,16 @@ export const ProductsPage: React.FC = () => {
   const [markupModal, setMarkupModal] = useState(false);
   const [markupPercent, setMarkupPercent] = useState("20");
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const isAdmin = Boolean(user?.is_superuser || user?.role === "ADMIN");
 
-  const { data: products = [] } = useQuery({
+  const {
+    data: products = [],
+    isLoading: productsLoading,
+    isError: productsError,
+    refetch: refetchProducts,
+  } = useQuery({
     queryKey: ["products", search],
     queryFn: () => productsApi.list(search),
   });
@@ -136,13 +152,19 @@ export const ProductsPage: React.FC = () => {
     },
     onSuccess: () => {
       setProdModal(false);
+      toast.success("Tovar saqlandi");
       queryClient.invalidateQueries({ queryKey: ["products"] });
     },
+    onError: () => toast.error("Tovarni saqlashda xatolik (artikul yoki shtrix-kod band bo'lishi mumkin)"),
   });
 
   const deleteProductMutation = useMutation({
     mutationFn: (id: number) => productsApi.deleteProduct(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+    onSuccess: () => {
+      toast.success("Tovar o'chirildi");
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: () => toast.error("Tovarni o'chirishda xatolik (savdo/ombor hujjatlariga bog'langan bo'lishi mumkin)"),
   });
 
   const saveCategoryMutation = useMutation({
@@ -152,13 +174,19 @@ export const ProductsPage: React.FC = () => {
         : productsApi.createCategory({ name: catName }),
     onSuccess: () => {
       setCatModal(false);
+      toast.success("Kategoriya saqlandi");
       queryClient.invalidateQueries({ queryKey: ["categories"] });
     },
+    onError: () => toast.error("Kategoriyani saqlashda xatolik"),
   });
 
   const deleteCategoryMutation = useMutation({
     mutationFn: (id: number) => productsApi.deleteCategory(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["categories"] }),
+    onSuccess: () => {
+      toast.success("Kategoriya o'chirildi");
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+    },
+    onError: () => toast.error("Kategoriyani o'chirishda xatolik (ichida tovarlar bor bo'lishi mumkin)"),
   });
 
   const bulkMarkupMutation = useMutation({
@@ -184,35 +212,32 @@ export const ProductsPage: React.FC = () => {
         toast.error("XLSX faylda tovar qatorlari topilmadi");
         return;
       }
-      const catMap = new Map<string, number>();
-      for (const c of categories) catMap.set(c.name.trim().toLowerCase(), c.id);
+      const stamp = Date.now();
+      const stampTail = String(stamp).slice(-6);
+      const payloadItems: Array<{
+        name: string;
+        sku: string;
+        barcode: string;
+        category_name: string;
+        cost_price_usd: string;
+        selling_price_usd: string;
+        fixed_price_uzs: string | null;
+        warranty_months: number;
+        has_serial_number: boolean;
+      }> = [];
+      let skippedEmpty = 0;
 
-      let created = 0;
-      let failed = 0;
       for (let i = 0; i < dataRows.length; i++) {
         const r = dataRows[i];
         const prodName = (r[0] ?? "").trim();
         if (!prodName) {
-          failed++;
+          skippedEmpty++;
           continue;
         }
-        const prodSku = (r[1] ?? "").trim() || `IMP-${Date.now()}-${i + 1}`;
-        const prodBarcode = (r[2] ?? "").trim();
+        const seq = String(i + 1).padStart(4, "0");
+        const prodSku = (r[1] ?? "").trim() || `ART-${stampTail}-${seq}`;
+        const prodBarcode = (r[2] ?? "").trim() || `478${stampTail}${seq}`;
         const catNameRaw = (r[3] ?? "").trim() || "Umumiy";
-        let catId = catMap.get(catNameRaw.toLowerCase());
-        if (!catId) {
-          try {
-            const newCat = await productsApi.createCategory({ name: catNameRaw });
-            catId = newCat.id;
-            catMap.set(catNameRaw.toLowerCase(), catId);
-          } catch {
-            catId = categories[0]?.id;
-          }
-        }
-        if (!catId) {
-          failed++;
-          continue;
-        }
         const costVal = String(Number((r[4] ?? "0").replace(/\s+/g, "").replace(",", ".")) || 0);
         const sellVal = String(Number((r[5] ?? "0").replace(/\s+/g, "").replace(",", ".")) || 0);
         const fixedRaw = (r[6] ?? "").replace(/\s+/g, "").replace(",", ".");
@@ -220,39 +245,95 @@ export const ProductsPage: React.FC = () => {
         const warrantyVal = Number(r[7] ?? 12) || 12;
         const snFlag = ["ha", "yes", "true", "1"].includes((r[8] ?? "").trim().toLowerCase());
 
-        try {
-          await productsApi.createProduct({
-            name: prodName,
-            sku: prodSku,
-            barcode: prodBarcode,
-            category: catId,
-            cost_price_usd: costVal,
-            selling_price_usd: sellVal,
-            fixed_price_uzs: fixedVal,
-            warranty_months: warrantyVal,
-            has_serial_number: snFlag,
-          });
-          created++;
-        } catch {
-          failed++;
-        }
+        payloadItems.push({
+          name: prodName,
+          sku: prodSku,
+          barcode: prodBarcode,
+          category_name: catNameRaw,
+          cost_price_usd: costVal,
+          selling_price_usd: sellVal,
+          fixed_price_uzs: fixedVal,
+          warranty_months: warrantyVal,
+          has_serial_number: snFlag,
+        });
       }
+
+      if (payloadItems.length === 0) {
+        toast.error("Tovar nomi kiritilgan qatorlar topilmadi");
+        return;
+      }
+
+      setImportProgress({ done: 0, total: payloadItems.length });
+      const CHUNK_SIZE = 200;
+      let totalCreated = 0;
+      let totalBackendFailed = 0;
+      for (let start = 0; start < payloadItems.length; start += CHUNK_SIZE) {
+        const chunk = payloadItems.slice(start, start + CHUNK_SIZE);
+        const res = await productsApi.bulkImportProducts(chunk);
+        totalCreated += res.created;
+        totalBackendFailed += res.failed;
+        setImportProgress({
+          done: Math.min(start + chunk.length, payloadItems.length),
+          total: payloadItems.length,
+        });
+      }
+
+      const totalFailed = skippedEmpty + totalBackendFailed;
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["categories"] });
-      if (created > 0) {
-        toast.success(`${created} ta tovar XLSX dan import qilindi${failed ? ` (${failed} ta o'tkazib yuborildi)` : ""}`);
+      if (totalCreated > 0) {
+        toast.success(
+          `${totalCreated} ta tovar XLSX dan import qilindi${totalFailed ? ` (${totalFailed} ta o'tkazib yuborildi)` : ""}`
+        );
       } else {
-        toast.error("Tovarlarni import qilib bo'lmadi (SKU takrorlangan yoki format noto'g'ri)");
+        toast.error("Tovarlarni import qilib bo'lmadi (SKU/shtrix-kod takrorlangan yoki format noto'g'ri)");
       }
     } catch {
       toast.error("XLSX faylni o'qishda xatolik");
     } finally {
       setImporting(false);
+      setImportProgress(null);
       if (importInputRef.current) importInputRef.current.value = "";
     }
   };
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const allSelected = products.length > 0 && products.every((p) => selectedIds.includes(p.id));
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(products.map((p) => p.id));
+    }
+  };
+
   const productColumns = [
+    {
+      key: "select",
+      header: (
+        <input
+          type="checkbox"
+          checked={allSelected}
+          onChange={toggleSelectAll}
+          aria-label="Barchasini tanlash"
+          title={allSelected ? "Tanlovni bekor qilish" : "Barchasini tanlash"}
+        />
+      ),
+      align: "center" as const,
+      sortable: false,
+      render: (p: Product) => (
+        <input
+          type="checkbox"
+          checked={selectedIds.includes(p.id)}
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => toggleSelect(p.id)}
+          aria-label={`${p.name} tanlash`}
+        />
+      ),
+    },
     { key: "sku", header: "Artikul", render: (p: Product) => p.sku },
     {
       key: "name",
@@ -314,6 +395,28 @@ export const ProductsPage: React.FC = () => {
           <button
             onClick={(e) => {
               e.stopPropagation();
+              setQrProducts([p]);
+            }}
+            aria-label="QR-kod chiqarish"
+            title="QR-kod chiqarish"
+            className="rounded p-1 text-slate-600 hover:bg-slate-200 hover:text-[#1E40AF]"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setTagProduct(p);
+            }}
+            aria-label="Narx yorlig'ini chop etish"
+            title="Narx yorlig'i (chop etish)"
+            className="rounded p-1 text-slate-600 hover:bg-slate-200 hover:text-[#1E40AF]"
+          >
+            <Printer className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
               setHistoryProduct(p);
             }}
             aria-label="Tovar harakati tarixi"
@@ -337,9 +440,10 @@ export const ProductsPage: React.FC = () => {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (window.confirm(`'${p.name}' o'chirilsinmi?`)) {
-                    deleteProductMutation.mutate(p.id);
-                  }
+                  setConfirmState({
+                    message: `'${p.name}' o'chirilsinmi?`,
+                    onConfirm: () => deleteProductMutation.mutate(p.id),
+                  });
                 }}
                 aria-label="O'chirish"
                 className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
@@ -451,6 +555,17 @@ export const ProductsPage: React.FC = () => {
               </button>
             </>
           )}
+          {tab === "products" && selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setQrProducts(products.filter((p) => selectedIds.includes(p.id)))
+              }
+              className="flex items-center gap-1 rounded border border-blue-600 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-blue-100"
+            >
+              <QrCode className="h-3.5 w-3.5" /> QR-kod ({selectedIds.length})
+            </button>
+          )}
           {isAdmin && tab === "products" && products.length > 0 && (
             <button
               onClick={() => setMarkupModal(true)}
@@ -462,7 +577,7 @@ export const ProductsPage: React.FC = () => {
           {canManage && tab === "products" && (
             <button
               onClick={openCreateProduct}
-              className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi tovar
             </button>
@@ -474,7 +589,7 @@ export const ProductsPage: React.FC = () => {
                 setCatName("");
                 setCatModal(true);
               }}
-              className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi kategoriya
             </button>
@@ -482,13 +597,47 @@ export const ProductsPage: React.FC = () => {
         </div>
       </div>
 
+      {importing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900"
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin text-[#1E40AF]" aria-hidden="true" />
+              {importProgress
+                ? `Tovarlar import qilinmoqda: ${importProgress.done} / ${importProgress.total}`
+                : "XLSX fayl o'qilmoqda..."}
+            </span>
+            {importProgress && importProgress.total > 0 && (
+              <span className="font-mono">
+                {Math.round((importProgress.done / importProgress.total) * 100)}%
+              </span>
+            )}
+          </div>
+          {importProgress && importProgress.total > 0 && (
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-blue-200">
+              <div
+                className="h-full bg-[#1E40AF] transition-all"
+                style={{ width: `${Math.round((importProgress.done / importProgress.total) * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {tab === "products" ? (
-        <DataGrid<Product>
-          rows={products}
-          columns={productColumns}
-          getRowKey={(p) => p.id}
-          onRowActivate={(p) => setHistoryProduct(p)}
-        />
+        <>
+          {productsError && <QueryErrorBanner onRetry={() => refetchProducts()} />}
+          <DataGrid<Product>
+            rows={products}
+            columns={productColumns}
+            getRowKey={(p) => p.id}
+            isLoading={productsLoading}
+            onRowActivate={(p) => setHistoryProduct(p)}
+          />
+        </>
       ) : (
         <DataGrid<Category>
           rows={categories}
@@ -515,11 +664,13 @@ export const ProductsPage: React.FC = () => {
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (window.confirm(`'${c.name}' o'chirilsinmi?`)) {
-                              deleteCategoryMutation.mutate(c.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setConfirmState({
+                              message: `'${c.name}' o'chirilsinmi?`,
+                              onConfirm: () => deleteCategoryMutation.mutate(c.id),
+                            })
+                          }
+                          aria-label="Kategoriyani o'chirish"
                           className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -534,17 +685,18 @@ export const ProductsPage: React.FC = () => {
       )}
 
       {prodModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <Modal
+          onClose={() => setProdModal(false)}
+          title={editingProd ? `Tahrirlash: ${editingProd.name}` : "Yangi tovar qo'shish"}
+          maxWidthClass="max-w-lg"
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
               saveProductMutation.mutate();
             }}
-            className="w-full max-w-lg space-y-3 rounded border border-slate-300 bg-white p-4 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="border-b border-slate-200 pb-2 text-sm font-bold">
-              {editingProd ? `Tahrirlash: ${editingProd.name}` : "Yangi tovar qo'shish"}
-            </h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="col-span-2">
                 <label className="mb-1 block font-medium">Nomi *</label>
@@ -598,21 +750,26 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Tannarx ($)</label>
+                <label className="mb-1 block font-medium text-slate-600">Tannarx ($)</label>
                 <NumericInput
+                  disabled
                   value={costUsd}
                   onValueChange={setCostUsd}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
+                  className="w-full cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-slate-600"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Sotuv narxi ($)</label>
+                <label className="mb-1 block font-medium text-slate-600">Sotuv narxi ($)</label>
                 <NumericInput
+                  disabled
                   value={sellUsd}
                   onValueChange={setSellUsd}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
+                  className="w-full cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-slate-600"
                 />
               </div>
+              <p className="col-span-2 text-[11px] text-slate-500">
+                Tannarx va sotuv narxi &laquo;Tovar kirim&raquo; hujjati tasdiqlanganda avtomatik belgilanadi.
+              </p>
               <div className="col-span-2">
                 <label className="mb-1 block font-medium">Qat&apos;iy so&apos;m narxi (ixtiyoriy)</label>
                 <NumericInput
@@ -669,27 +826,28 @@ export const ProductsPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={saveProductMutation.isPending}
-                className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-semibold text-slate-900"
+                className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
               >
                 Saqlash
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
 
       {catModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <Modal
+          onClose={() => setCatModal(false)}
+          title={editingCat ? "Kategoriyani tahrirlash" : "Yangi kategoriya"}
+          maxWidthClass="max-w-sm"
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
               saveCategoryMutation.mutate();
             }}
-            className="w-full max-w-sm space-y-3 rounded border border-slate-300 bg-white p-4 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="text-sm font-bold">
-              {editingCat ? "Kategoriyani tahrirlash" : "Yangi kategoriya"}
-            </h3>
             <input
               required
               autoFocus
@@ -709,13 +867,13 @@ export const ProductsPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={saveCategoryMutation.isPending}
-                className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold"
+                className="rounded bg-white px-3 py-1.5 text-xs font-semibold"
               >
                 Saqlash
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
       {markupModal && (
         <Modal title="Ommaviy narx belgilash (Ustama %)" onClose={() => setMarkupModal(false)} maxWidthClass="max-w-sm">
@@ -750,7 +908,7 @@ export const ProductsPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={bulkMarkupMutation.isPending}
-                className="rounded bg-[#F5C242] px-4 py-1.5 font-semibold text-slate-900"
+                className="rounded bg-[#1E40AF] px-4 py-1.5 font-semibold text-white hover:bg-blue-800"
               >
                 Qo&apos;llash
               </button>
@@ -819,13 +977,77 @@ export const ProductsPage: React.FC = () => {
                   key: "price",
                   header: "Narx",
                   align: "right",
-                  render: (m) => (m.price_uzs ? formatUzs(m.price_uzs) : formatUsd(m.price_usd)),
+                  render: (m) =>
+                    m.price_uzs ? formatUzs(m.price_uzs) : m.price_usd ? formatUsd(m.price_usd) : "—",
                 },
               ]}
             />
             )}
           </div>
         </Modal>
+      )}
+      {tagProduct && (
+        <Modal
+          onClose={() => setTagProduct(null)}
+          title="Tovar narx yorlig'i (Price Tag)"
+          maxWidthClass="max-w-xs"
+        >
+          <div className="space-y-3 text-center">
+            <div className="rounded border-2 border-dashed border-slate-400 bg-white p-4 text-slate-900">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {tagProduct.category_name}
+              </p>
+              <p className="mt-1 text-sm font-bold leading-snug">{tagProduct.name}</p>
+              <p className="mt-2 font-mono text-lg font-extrabold text-[#1E40AF]">
+                {tagProduct.fixed_price_uzs
+                  ? formatUzs(tagProduct.fixed_price_uzs)
+                  : shopRate
+                    ? formatUzs(convertUsdToUzs(tagProduct.selling_price_usd, shopRate))
+                    : formatUsd(tagProduct.selling_price_usd)}
+              </p>
+              <div className="mt-2 border-t border-slate-200 pt-2 font-mono text-[11px] text-slate-700">
+                <div>SKU: {tagProduct.sku}</div>
+                {tagProduct.barcode && <div>|||||||| {tagProduct.barcode} ||||||||</div>}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => setTagProduct(null)}
+                className="rounded border border-slate-300 px-3 py-1.5 text-xs hover:bg-slate-50"
+              >
+                Yopish
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                <Printer className="h-3.5 w-3.5" /> Chop etish
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {qrProducts && (
+        <QrLabelsModal
+          products={qrProducts}
+          shopRate={shopRate}
+          onClose={() => setQrProducts(null)}
+        />
+      )}
+
+      {confirmState && (
+        <ConfirmModal
+          open
+          message={confirmState.message}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            confirmState.onConfirm();
+            setConfirmState(null);
+          }}
+        />
       )}
     </div>
   );

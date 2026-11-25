@@ -65,7 +65,7 @@ export const SerialModal: React.FC<SerialModalProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+            className="rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
           >
             Tasdiqlash
           </button>

@@ -30,7 +30,7 @@ export const LoginScreen: React.FC = () => {
         className="w-full max-w-sm rounded-md border border-slate-300 bg-white p-6 shadow-md"
       >
         <div className="mb-5 flex items-center gap-2.5 border-b border-slate-200 pb-3.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#F5C242] font-bold text-slate-900 shadow-xs">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1E40AF] font-bold text-white shadow-xs">
             G
           </div>
           <div>

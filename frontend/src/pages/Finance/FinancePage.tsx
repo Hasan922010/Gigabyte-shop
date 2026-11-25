@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Clock,
+  Download,
   Pencil,
   Plus,
   Receipt,
@@ -15,11 +16,14 @@ import {
 } from "lucide-react";
 import { salesApi } from "../../api/endpoints";
 import { DataGrid } from "../../components/DataGrid";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
+import { QueryErrorBanner } from "../../components/ui/primitives";
 import { toast } from "../../store/useToastStore";
 import type { CashMovement, CashShift, Customer, Sale } from "../../types";
 import { formatDateTime, formatUsd, formatUzs } from "../../utils/format";
+import { downloadXlsx } from "../../utils/xlsx";
 import {
   CASH_MOVEMENT_LABELS,
   SALE_STATUS_LABELS,
@@ -48,8 +52,12 @@ export const FinancePage: React.FC = () => {
   const [cashUzs, setCashUzs] = useState("0");
   const [cashUsd, setCashUsd] = useState("0");
   const [cashNote, setCashNote] = useState("");
+  const [confirmState, setConfirmState] = useState<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
 
-  const { data: shifts = [] } = useQuery({
+  const { data: shifts = [], isLoading: shiftsLoading } = useQuery({
     queryKey: ["shifts"],
     queryFn: salesApi.shifts,
   });
@@ -59,12 +67,17 @@ export const FinancePage: React.FC = () => {
     queryFn: () => salesApi.customers(),
   });
 
-  const { data: receipts = [] } = useQuery({
+  const {
+    data: receipts = [],
+    isLoading: receiptsLoading,
+    isError: receiptsError,
+    refetch: refetchReceipts,
+  } = useQuery({
     queryKey: ["receipts"],
     queryFn: salesApi.receipts,
   });
 
-  const { data: cashMovements = [] } = useQuery({
+  const { data: cashMovements = [], isLoading: movementsLoading } = useQuery({
     queryKey: ["cash-movements"],
     queryFn: salesApi.cashMovements,
   });
@@ -200,7 +213,7 @@ export const FinancePage: React.FC = () => {
             </button>
             <button
               onClick={() => setCashModal("CASH_OUT")}
-              className="inline-flex items-center gap-1 rounded bg-amber-500 px-3 py-1 font-semibold text-slate-900 hover:bg-amber-400"
+              className="inline-flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1 font-semibold text-white hover:bg-blue-800"
             >
               <ArrowUpRight className="h-3.5 w-3.5" /> Pul chiqim
             </button>
@@ -215,7 +228,7 @@ export const FinancePage: React.FC = () => {
             />
             <button
               onClick={() => openMutation.mutate()}
-              className="rounded bg-[#F5C242] px-3 py-1 font-semibold text-slate-900 hover:bg-amber-400"
+              className="rounded bg-[#1E40AF] px-3 py-1 font-semibold text-white hover:bg-blue-800"
             >
               Smenani ochish
             </button>
@@ -249,10 +262,10 @@ export const FinancePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSection("receipts")}
-            className="group flex flex-col items-start rounded-md border border-slate-300 border-t-2 border-t-[#F5C242] bg-white p-4 text-left shadow-xs transition-all hover:border-[#1E40AF] hover:shadow-md"
+            className="group flex flex-col items-start rounded-md border border-slate-300 border-t-2 border-t-[#1E40AF] bg-white p-4 text-left shadow-xs transition-all hover:border-[#1E40AF] hover:shadow-md"
           >
             <div className="flex w-full items-center justify-between">
-              <span className="rounded bg-amber-50 p-2 text-amber-700">
+              <span className="rounded bg-blue-50 p-2 text-[#1E40AF]">
                 <Receipt className="h-5 w-5" />
               </span>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
@@ -325,7 +338,7 @@ export const FinancePage: React.FC = () => {
                 setCustPhone("");
                 setCustModal(true);
               }}
-              className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi mijoz
             </button>
@@ -366,11 +379,13 @@ export const FinancePage: React.FC = () => {
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
-                      onClick={() => {
-                        if (window.confirm(`'${c.full_name}' o'chirilsinmi?`)) {
-                          deleteCustMutation.mutate(c.id);
-                        }
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          message: `'${c.full_name}' o'chirilsinmi?`,
+                          onConfirm: () => deleteCustMutation.mutate(c.id),
+                        })
+                      }
+                      aria-label="Mijozni o'chirish"
                       className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -385,19 +400,46 @@ export const FinancePage: React.FC = () => {
 
       {activeSection === "receipts" && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setActiveSection(null)}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Bo&apos;limlar
-            </button>
-            <h3 className="text-sm font-bold text-slate-900">Savdo cheklari</h3>
+          {receiptsError && <QueryErrorBanner onRetry={() => refetchReceipts()} />}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSection(null)}
+                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Bo&apos;limlar
+              </button>
+              <h3 className="text-sm font-bold text-slate-900">Savdo cheklari</h3>
+            </div>
+            {receipts.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadXlsx(
+                    "savdo-cheklari.xlsx",
+                    ["Chek №", "Sana", "Kassir", "Mijoz", "Jami (UZS)", "Nasiya (UZS)", "Holat"],
+                    receipts.map((r) => [
+                      r.receipt_number,
+                      formatDateTime(r.created_at),
+                      r.cashier_username,
+                      r.customer_name ?? "Chakana mijoz",
+                      Number(r.total_uzs || 0),
+                      Number(r.debt_uzs || 0),
+                      translateLabel(SALE_STATUS_LABELS, r.status),
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" /> XLSX eksport
+              </button>
+            )}
           </div>
           <DataGrid<Sale>
             rows={receipts}
             getRowKey={(r) => r.id}
+            isLoading={receiptsLoading}
             columns={[
               { key: "num", header: "Chek №", render: (r) => r.receipt_number },
               { key: "cashier", header: "Kassir", render: (r) => r.cashier_username },
@@ -412,11 +454,12 @@ export const FinancePage: React.FC = () => {
                 render: (r) =>
                   r.status === "COMPLETED" ? (
                     <button
-                      onClick={() => {
-                        if (window.confirm(`Chek ${r.receipt_number} qaytarilsinmi?`)) {
-                          returnReceiptMutation.mutate(r.id);
-                        }
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          message: `Chek ${r.receipt_number} qaytarilsinmi?`,
+                          onConfirm: () => returnReceiptMutation.mutate(r.id),
+                        })
+                      }
                       className="inline-flex items-center gap-1 rounded border border-red-300 px-2 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50"
                     >
                       <RotateCcw className="h-3 w-3" /> Qaytarish
@@ -432,19 +475,45 @@ export const FinancePage: React.FC = () => {
 
       {activeSection === "movements" && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setActiveSection(null)}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Bo&apos;limlar
-            </button>
-            <h3 className="text-sm font-bold text-slate-900">Kassa harakatlari (Pul kirim / chiqim)</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSection(null)}
+                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Bo&apos;limlar
+              </button>
+              <h3 className="text-sm font-bold text-slate-900">Kassa harakatlari (Pul kirim / chiqim)</h3>
+            </div>
+            {cashMovements.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadXlsx(
+                    "kassa-harakati.xlsx",
+                    ["Sana / Vaqt", "Smena", "Turi", "UZS", "USD", "Izoh", "Kassir"],
+                    cashMovements.map((m) => [
+                      formatDateTime(m.created_at),
+                      `#${m.shift}`,
+                      translateLabel(CASH_MOVEMENT_LABELS, m.movement_type),
+                      Number(m.amount_uzs || 0),
+                      Number(m.amount_usd || 0),
+                      m.note || "",
+                      m.created_by_username,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" /> XLSX eksport
+              </button>
+            )}
           </div>
           <DataGrid<CashMovement>
             rows={cashMovements}
             getRowKey={(m) => m.id}
+            isLoading={movementsLoading}
             emptyText="Kassa harakatlari yo'q"
             columns={[
               { key: "date", header: "Sana / Vaqt", render: (m) => formatDateTime(m.created_at) },
@@ -474,6 +543,7 @@ export const FinancePage: React.FC = () => {
           <DataGrid<CashShift>
             rows={shifts}
             getRowKey={(s) => s.id}
+            isLoading={shiftsLoading}
             columns={[
               { key: "id", header: "#", render: (s) => s.id },
               { key: "cashier", header: "Kassir", render: (s) => s.cashier_username },
@@ -508,7 +578,7 @@ export const FinancePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => payDebtMutation.mutate()}
-                className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+                className="rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
               >
                 Qabul qilish
               </button>
@@ -557,7 +627,7 @@ export const FinancePage: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+                className="rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
               >
                 Saqlash
               </button>
@@ -617,6 +687,17 @@ export const FinancePage: React.FC = () => {
             </div>
           </div>
         </Modal>
+      )}
+      {confirmState && (
+        <ConfirmModal
+          open
+          message={confirmState.message}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            confirmState.onConfirm();
+            setConfirmState(null);
+          }}
+        />
       )}
     </div>
   );

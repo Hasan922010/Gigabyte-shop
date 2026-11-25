@@ -10,7 +10,7 @@ from apps.currency.services import get_current_rate
 from apps.products.models import Product, ProductSerial
 from apps.products.services import calculate_uzs_price
 from apps.warehouse.models import StockBalance, Warehouse
-from apps.warehouse.services import publish_stock_updates
+from apps.warehouse.services import add_fifo_batch, consume_fifo_batches, publish_stock_updates
 from core.models import AuditLog
 from .models import CashMovement, CashShift, Customer, DebtLedger, Sale, SaleItem, Supplier
 
@@ -182,8 +182,13 @@ def create_sale(
                 unit_price_uzs = calculate_uzs_price(product, shop_rate=exchange_rate)
                 unit_price_usd = product.selling_price_usd
 
-            if product.has_serial_number:
-                serial_list = [str(s).strip() for s in item.get("serial_numbers", []) if str(s).strip()]
+            total_item_cost = consume_fifo_batches(warehouse.id, product, qty)
+            unit_cost_usd = (total_item_cost / Decimal(qty)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+
+            serial_list = [str(s).strip() for s in item.get("serial_numbers", []) if str(s).strip()]
+            if product.has_serial_number and serial_list:
                 if len(serial_list) != qty or len(set(serial_list)) != qty:
                     raise ValidationError(
                         f"'{product.name}' uchun {qty} ta unikal seriya raqami kiritilishi shart."
@@ -208,6 +213,7 @@ def create_sale(
                             quantity=1,
                             price_usd=unit_price_usd,
                             price_uzs=unit_price_uzs,
+                            cost_usd=unit_cost_usd,
                             serial_number=sn_obj,
                         )
                     )
@@ -218,6 +224,7 @@ def create_sale(
                         quantity=qty,
                         price_usd=unit_price_usd,
                         price_uzs=unit_price_uzs,
+                        cost_usd=unit_cost_usd,
                     )
                 )
 
@@ -367,6 +374,12 @@ def return_sale(*, sale_id: int, user, correlation_id: str = "") -> Sale:
             qty_by_product[si.product_id] = qty_by_product.get(si.product_id, 0) + si.quantity
             if si.serial_number_id:
                 serial_ids.append(si.serial_number_id)
+            add_fifo_batch(
+                sale.warehouse_id,
+                si.product,
+                si.quantity,
+                si.cost_usd if si.cost_usd > Decimal("0.00") else si.product.cost_price_usd,
+            )
 
         stock_changes: list[dict] = []
         for pid in sorted(qty_by_product.keys()):

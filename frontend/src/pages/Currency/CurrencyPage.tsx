@@ -75,7 +75,7 @@ export const CurrencyPage: React.FC = () => {
           <button
             type="submit"
             disabled={manualMutation.isPending}
-            className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+            className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
           >
             Kursni o&apos;rnatish
           </button>

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "django_filters",
     "channels",
@@ -92,12 +93,18 @@ if os.environ.get("USE_SQLITE", "").lower() in ("1", "true"):
         }
     }
 else:
+    _pg_password = os.environ.get("POSTGRES_PASSWORD", "")
+    if not _pg_password:
+        if DEBUG:
+            _pg_password = "gigabayte_secret"
+        else:
+            raise ImproperlyConfigured("POSTGRES_PASSWORD must be set when DEBUG is False.")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": os.environ.get("POSTGRES_DB", "gigabayte"),
             "USER": os.environ.get("POSTGRES_USER", "gigabayte"),
-            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "gigabayte_secret"),
+            "PASSWORD": _pg_password,
             "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 60,
@@ -152,7 +159,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = [
     o.strip()
-    for o in os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+    for o in os.environ.get(
+        "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
     if o.strip()
 ]
 
@@ -188,6 +197,7 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 

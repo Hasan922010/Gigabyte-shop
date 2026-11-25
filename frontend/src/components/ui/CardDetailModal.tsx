@@ -1,5 +1,6 @@
-import React from "react";
-import { Download } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download } from "lucide-react";
+import { compareSortValues, type SortDir } from "../DataGrid";
 import { Modal } from "./Modal";
 import { downloadXlsx } from "../../utils/xlsx";
 
@@ -17,7 +18,30 @@ interface CardDetailModalProps {
 }
 
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({ detail, onClose }) => {
+  const [sort, setSort] = useState<{ idx: number; dir: SortDir } | null>(null);
+
+  useEffect(() => {
+    setSort(null);
+  }, [detail]);
+
+  const sortedRows = useMemo(() => {
+    if (!detail) return [];
+    if (!sort) return detail.rows;
+    const factor = sort.dir === "asc" ? 1 : -1;
+    return [...detail.rows].sort(
+      (a, b) => compareSortValues(a[sort.idx], b[sort.idx]) * factor
+    );
+  }, [detail, sort]);
+
   if (!detail) return null;
+
+  const toggleSort = (idx: number) => {
+    setSort((prev) => {
+      if (!prev || prev.idx !== idx) return { idx, dir: "asc" };
+      if (prev.dir === "asc") return { idx, dir: "desc" };
+      return null;
+    });
+  };
 
   return (
     <Modal onClose={onClose} title={detail.title} maxWidthClass="max-w-3xl">
@@ -50,22 +74,49 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({ detail, onClos
           <table aria-label={detail.title} className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-700">
               <tr>
-                {detail.headers.map((h) => (
-                  <th key={h} scope="col" className="border-b border-r border-slate-200 px-2.5 py-2 last:border-r-0">
-                    {h}
-                  </th>
-                ))}
+                {detail.headers.map((h, idx) => {
+                  const activeDir = sort?.idx === idx ? sort.dir : null;
+                  return (
+                    <th
+                      key={h}
+                      scope="col"
+                      aria-sort={
+                        activeDir === "asc"
+                          ? "ascending"
+                          : activeDir === "desc"
+                            ? "descending"
+                            : "none"
+                      }
+                      className="border-b border-r border-slate-200 px-2.5 py-2 last:border-r-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(idx)}
+                        className="inline-flex w-full items-center justify-between gap-1 font-semibold uppercase hover:text-[#1E40AF]"
+                      >
+                        <span>{h}</span>
+                        {activeDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 shrink-0 text-[#1E40AF]" aria-hidden="true" />
+                        ) : activeDir === "desc" ? (
+                          <ArrowDown className="h-3 w-3 shrink-0 text-[#1E40AF]" aria-hidden="true" />
+                        ) : (
+                          <ArrowUpDown className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />
+                        )}
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {detail.rows.length === 0 ? (
+              {sortedRows.length === 0 ? (
                 <tr>
                   <td colSpan={detail.headers.length} className="px-3 py-6 text-center text-slate-500">
                     Tafsilotlar mavjud emas
                   </td>
                 </tr>
               ) : (
-                detail.rows.map((r, i) => (
+                sortedRows.map((r, i) => (
                   <tr key={i} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50">
                     {r.map((cell, j) => (
                       <td

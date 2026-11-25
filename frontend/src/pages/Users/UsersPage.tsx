@@ -3,7 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { usersApi } from "../../api/endpoints";
 import { DataGrid } from "../../components/DataGrid";
-import type { User, UserRole } from "../../types";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
+import { Modal } from "../../components/ui/Modal";
+import { QueryErrorBanner } from "../../components/ui/primitives";
+import { toast } from "../../store/useToastStore";
+import type { TabKey, User, UserRole } from "../../types";
+import { ALL_TAB_OPTIONS, DEFAULT_ROLE_TABS, getAllowedTabs } from "../../utils/permissions";
 
 const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Administrator",
@@ -22,10 +27,17 @@ export const UsersPage: React.FC = () => {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<UserRole>("CASHIER");
+  const [allowedTabs, setAllowedTabs] = useState<TabKey[]>(DEFAULT_ROLE_TABS.CASHIER);
   const [isActive, setIsActive] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [deleteUser, setDeleteUser] = useState<User | null>(null);
 
-  const { data: users = [] } = useQuery({
+  const {
+    data: users = [],
+    isLoading: usersLoading,
+    isError: usersError,
+    refetch: refetchUsers,
+  } = useQuery({
     queryKey: ["users"],
     queryFn: usersApi.list,
   });
@@ -38,6 +50,7 @@ export const UsersPage: React.FC = () => {
     setLastName("");
     setPhone("");
     setRole("CASHIER");
+    setAllowedTabs(DEFAULT_ROLE_TABS.CASHIER);
     setIsActive(true);
     setErrorMsg("");
     setModalOpen(true);
@@ -51,6 +64,7 @@ export const UsersPage: React.FC = () => {
     setLastName(u.last_name);
     setPhone(u.phone);
     setRole(u.role);
+    setAllowedTabs(getAllowedTabs(u));
     setIsActive(u.is_active);
     setErrorMsg("");
     setModalOpen(true);
@@ -58,6 +72,7 @@ export const UsersPage: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: () => {
+      const tabsPayload = role === "ADMIN" ? [] : allowedTabs;
       if (editing) {
         return usersApi.update(editing.id, {
           username,
@@ -65,6 +80,7 @@ export const UsersPage: React.FC = () => {
           last_name: lastName,
           phone,
           role,
+          allowed_tabs: tabsPayload,
           is_active: isActive,
         });
       }
@@ -75,6 +91,7 @@ export const UsersPage: React.FC = () => {
         last_name: lastName,
         phone,
         role,
+        allowed_tabs: tabsPayload,
         is_active: isActive,
       });
     },
@@ -87,7 +104,11 @@ export const UsersPage: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => usersApi.remove(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: () => {
+      toast.success("Xodim o'chirildi");
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: () => toast.error("Xodimni o'chirishda xatolik"),
   });
 
   return (
@@ -96,15 +117,17 @@ export const UsersPage: React.FC = () => {
         <h2 className="text-base font-bold text-slate-900">Xodimlar boshqaruvi (Admin)</h2>
         <button
           onClick={openCreate}
-          className="flex items-center gap-1 rounded bg-[#F5C242] px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-400"
+          className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
         >
           <Plus className="h-3.5 w-3.5" /> Yangi xodim
         </button>
       </div>
 
+      {usersError && <QueryErrorBanner onRetry={() => refetchUsers()} />}
       <DataGrid<User>
         rows={users}
         getRowKey={(u) => u.id}
+        isLoading={usersLoading}
         columns={[
           { key: "username", header: "Login", render: (u) => u.username },
           {
@@ -139,11 +162,7 @@ export const UsersPage: React.FC = () => {
                 </button>
                 {!u.is_superuser && (
                   <button
-                    onClick={() => {
-                      if (window.confirm(`${u.username} o'chirilsinmi?`)) {
-                        deleteMutation.mutate(u.id);
-                      }
-                    }}
+                    onClick={() => setDeleteUser(u)}
                     className="rounded p-1 text-slate-600 hover:bg-red-100 hover:text-red-600"
                     title="O'chirish"
                   >
@@ -157,17 +176,18 @@ export const UsersPage: React.FC = () => {
       />
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <Modal
+          onClose={() => setModalOpen(false)}
+          title={editing ? `Tahrirlash: ${editing.username}` : "Yangi xodim qo'shish"}
+          maxWidthClass="max-w-md"
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
               saveMutation.mutate();
             }}
-            className="w-full max-w-md space-y-3 rounded border border-slate-300 bg-white p-4 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="border-b border-slate-200 pb-2 text-sm font-bold">
-              {editing ? `Tahrirlash: ${editing.username}` : "Yangi xodim qo'shish"}
-            </h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
                 <label className="mb-1 block font-medium">Login *</label>
@@ -219,7 +239,11 @@ export const UsersPage: React.FC = () => {
                 <label className="mb-1 block font-medium">Rol</label>
                 <select
                   value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as UserRole;
+                    setRole(nextRole);
+                    setAllowedTabs(DEFAULT_ROLE_TABS[nextRole]);
+                  }}
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5"
                 >
                   <option value="ADMIN">Administrator</option>
@@ -228,6 +252,36 @@ export const UsersPage: React.FC = () => {
                 </select>
               </div>
             </div>
+            {role !== "ADMIN" && (
+              <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
+                <p className="mb-1.5 text-[11px] font-semibold text-slate-700">
+                  Ruxsat etilgan bo&apos;limlar:
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                  {ALL_TAB_OPTIONS.map((opt) => {
+                    const checked = allowedTabs.includes(opt.key);
+                    return (
+                      <label key={opt.key} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setAllowedTabs((prev) =>
+                                prev.includes(opt.key) ? prev : [...prev, opt.key]
+                              );
+                            } else {
+                              setAllowedTabs((prev) => prev.filter((k) => k !== opt.key));
+                            }
+                          }}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-xs">
               <input
                 type="checkbox"
@@ -248,13 +302,24 @@ export const UsersPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={saveMutation.isPending}
-                className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-semibold text-slate-900"
+                className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
               >
                 Saqlash
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
+      )}
+      {deleteUser && (
+        <ConfirmModal
+          open
+          message={`${deleteUser.username} o'chirilsinmi?`}
+          onCancel={() => setDeleteUser(null)}
+          onConfirm={() => {
+            deleteMutation.mutate(deleteUser.id);
+            setDeleteUser(null);
+          }}
+        />
       )}
     </div>
   );

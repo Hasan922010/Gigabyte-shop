@@ -5,10 +5,10 @@ import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
 import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
 import { QuickCounterpartyModal } from "../../components/QuickCreateModals";
 import { ReceiptPrint } from "../../components/ReceiptPrint";
-import { SerialModal } from "../../components/SerialModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
-import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
+import { Badge, EmptyState, QueryErrorBanner } from "../../components/ui/primitives";
+import { matches1cQuery, ReferenceSelect } from "../../components/ui/ReferenceSelect";
 import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { Product, Sale } from "../../types";
@@ -32,9 +32,11 @@ export const POSPage: React.FC = () => {
   const cartRef = useRef<HTMLDivElement>(null);
 
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<number | "all">("all");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"catalog" | "cart">("catalog");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountUzs, setDiscountUzs] = useState("0");
-  const [serialTarget, setSerialTarget] = useState<CartItem | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
 
@@ -48,9 +50,14 @@ export const POSPage: React.FC = () => {
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const { data: products = [] } = useQuery({
-    queryKey: ["products", search],
-    queryFn: () => productsApi.list(search),
+  const {
+    data: products = [],
+    isLoading: productsLoading,
+    isError: productsError,
+    refetch: refetchProducts,
+  } = useQuery({
+    queryKey: ["products"],
+    queryFn: () => productsApi.list(),
   });
 
   const { data: customers = [] } = useQuery({
@@ -76,6 +83,30 @@ export const POSPage: React.FC = () => {
     }
     return map;
   }, [stockList]);
+
+  const categories = useMemo(() => {
+    const seen = new Map<number, string>();
+    for (const p of products) {
+      if (!seen.has(p.category)) {
+        seen.set(p.category, p.category_name);
+      }
+    }
+    return Array.from(seen.entries()).map(([id, name]) => ({ id, name }));
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((p) => {
+      if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
+      if (inStockOnly && (stockByProductId[p.id] ?? 0) <= 0) return false;
+      if (
+        search.trim() &&
+        !matches1cQuery(`${p.name} ${p.sku} ${p.barcode} ${p.category_name}`, search)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, selectedCategory, inStockOnly, stockByProductId, search]);
 
   const hasOpenShift = shifts.some((s) => s.status === "OPEN");
 
@@ -140,7 +171,6 @@ export const POSPage: React.FC = () => {
     F9: () => openPaymentModal(),
     Escape: () => {
       setPaymentOpen(false);
-      setSerialTarget(null);
     },
   });
 
@@ -202,7 +232,7 @@ export const POSPage: React.FC = () => {
 
       {lastReceipt && <ReceiptPrint sale={lastReceipt} />}
       {!hasOpenShift && (
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 print:hidden">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-slate-800 print:hidden">
           <span className="flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             Savdo qilish uchun kassa smenasi ochilmagan.
@@ -211,15 +241,42 @@ export const POSPage: React.FC = () => {
             type="button"
             onClick={() => quickOpenShiftMutation.mutate()}
             disabled={quickOpenShiftMutation.isPending}
-            className="rounded bg-[#F5C242] px-3 py-1 font-semibold text-slate-900 hover:bg-amber-400"
+            className="rounded bg-[#1E40AF] px-3 py-1 font-semibold text-white hover:bg-blue-800"
           >
             {quickOpenShiftMutation.isPending ? "Ochilmoqda..." : "Smenani ochish"}
           </button>
         </div>
       )}
-      <div className="grid h-full grid-cols-1 gap-3 print:hidden lg:grid-cols-12">
+      {/* Mobile Native POS Tab Switcher */}
+      <div className="mb-2 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-300 bg-white p-1 print:hidden lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobilePane("catalog")}
+          className={`rounded-lg py-2 text-xs font-bold transition-colors ${
+            mobilePane === "catalog" ? "bg-[#1E40AF] text-white" : "text-slate-700"
+          }`}
+        >
+          Tovarlar ({filteredProducts.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane("cart")}
+          className={`rounded-lg py-2 text-xs font-bold transition-colors ${
+            mobilePane === "cart" ? "bg-[#1E40AF] text-white" : "text-slate-700"
+          }`}
+        >
+          Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
+          {cart.length > 0 ? ` • ${formatUzs(netTotalUzs)}` : ""}
+        </button>
+      </div>
+
+      <div className="grid h-full grid-cols-1 gap-3 pb-16 print:hidden lg:grid-cols-12 lg:pb-0">
       {/* Left: Search & Product Picker */}
-      <div className="flex flex-col space-y-2 rounded border border-slate-300 bg-white p-3 lg:col-span-7">
+      <div
+        className={`${
+          mobilePane === "catalog" ? "flex" : "hidden lg:flex"
+        } flex-col space-y-2 rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
+      >
         <div className="flex items-center gap-2">
           <input
             ref={searchRef}
@@ -235,8 +292,8 @@ export const POSPage: React.FC = () => {
                   setSearch("");
                   toast.success(`${found.name} savatga qo'shildi`);
                 } catch {
-                  if (products.length === 1) {
-                    addToCart(products[0]);
+                  if (filteredProducts.length === 1) {
+                    addToCart(filteredProducts[0]);
                     setSearch("");
                   }
                 }
@@ -255,8 +312,63 @@ export const POSPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid max-h-[65vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-          {products.map((p) => {
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory("all")}
+            className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              selectedCategory === "all"
+                ? "bg-[#1E40AF] text-white"
+                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Barchasi
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                selectedCategory === cat.id
+                  ? "bg-[#1E40AF] text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={inStockOnly}
+            onClick={() => setInStockOnly((v) => !v)}
+            className={`ml-auto rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              inStockOnly
+                ? "bg-emerald-600 text-white"
+                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Faqat borlar
+          </button>
+        </div>
+
+        <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+          {productsError ? (
+            <div className="col-span-full">
+              <QueryErrorBanner onRetry={() => refetchProducts()} />
+            </div>
+          ) : productsLoading ? (
+            <p className="col-span-full py-8 text-center text-xs text-slate-600">Yuklanmoqda...</p>
+          ) : filteredProducts.length === 0 ? (
+            <div className="col-span-full">
+              <EmptyState
+                icon={<Package className="h-6 w-6" />}
+                title="Mos tovar topilmadi"
+                description="Qidiruv yoki kategoriya filtrini o'zgartiring"
+              />
+            </div>
+          ) : (
+            filteredProducts.map((p) => {
             const qty = stockByProductId[p.id] ?? 0;
             return (
               <button
@@ -264,7 +376,7 @@ export const POSPage: React.FC = () => {
                 onClick={() => addToCart(p)}
                 className={`flex flex-col justify-between rounded border p-2.5 text-left transition-colors ${
                   qty > 0
-                    ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-amber-50/40"
+                    ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-blue-50/40"
                     : "border-slate-200 bg-slate-50 opacity-60 hover:border-slate-300"
                 }`}
               >
@@ -272,18 +384,8 @@ export const POSPage: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px] text-slate-600">
                     <span>{p.sku}</span>
                     <div className="flex items-center gap-1">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          qty > 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
-                        }`}
-                      >
-                        Qoldiq: {qty}
-                      </span>
-                      {p.has_serial_number && (
-                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#1E40AF]">
-                          S/N
-                        </span>
-                      )}
+                      <Badge tone={qty > 0 ? "success" : "danger"}>Qoldiq: {qty}</Badge>
+                      {p.has_serial_number && <Badge tone="info">S/N</Badge>}
                     </div>
                   </div>
                   <div className="mt-1.5 flex items-center gap-2">
@@ -306,12 +408,18 @@ export const POSPage: React.FC = () => {
                 </p>
               </button>
             );
-          })}
+            })
+          )}
         </div>
       </div>
 
       {/* Right: Cart & Payment Summary */}
-      <div ref={cartRef} className="flex flex-col justify-between rounded border border-slate-300 bg-white p-3 lg:col-span-5">
+      <div
+        ref={cartRef}
+        className={`${
+          mobilePane === "cart" ? "flex" : "hidden lg:flex"
+        } flex-col justify-between rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
+      >
         <div className="space-y-2 overflow-y-auto">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
             <h3 className="text-sm font-bold text-slate-900">Savat ({cart.length})</h3>
@@ -347,18 +455,6 @@ export const POSPage: React.FC = () => {
                       × {item.quantity} = {formatUzs(effectiveItemPrice(item) * item.quantity)}
                     </span>
                   </div>
-                  {item.product.has_serial_number && (
-                    <button
-                      onClick={() => setSerialTarget(item)}
-                      className={`mt-1 rounded px-2 py-0.5 text-[10px] font-semibold ${
-                        item.serialNumbers.length === item.quantity
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-red-100 text-red-700"
-                      }`}
-                    >
-                      S/N: {item.serialNumbers.length}/{item.quantity}
-                    </button>
-                  )}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -407,7 +503,7 @@ export const POSPage: React.FC = () => {
           <button
             onClick={openPaymentModal}
             disabled={cart.length === 0}
-            className="w-full rounded bg-[#F5C242] py-2.5 text-xs font-bold text-slate-900 hover:bg-amber-400 disabled:opacity-50"
+            className="w-full rounded bg-[#1E40AF] py-2.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
           >
             [F9] To&apos;lovga o&apos;tish
           </button>
@@ -425,23 +521,6 @@ export const POSPage: React.FC = () => {
           )}
         </div>
       </div>
-
-      {serialTarget && (
-        <SerialModal
-          productName={serialTarget.product.name}
-          requiredCount={serialTarget.quantity}
-          initialSerials={serialTarget.serialNumbers}
-          onClose={() => setSerialTarget(null)}
-          onConfirm={(serials) => {
-            setCart((prev) =>
-              prev.map((c) =>
-                c.product.id === serialTarget.product.id ? { ...c, serialNumbers: serials } : c
-              )
-            );
-            setSerialTarget(null);
-          }}
-        />
-      )}
 
       {scannerOpen && (
         <BarcodeScannerModal
@@ -461,6 +540,32 @@ export const POSPage: React.FC = () => {
       {paymentOpen && (
         <Modal title={`Aralash to'lov — ${formatUzs(netTotalUzs)}`} onClose={() => setPaymentOpen(false)}>
             <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                {(
+                  [
+                    ["To'liq Naqd", "cash"],
+                    ["To'liq Karta", "card"],
+                    ["To'liq O'tkazma", "transfer"],
+                    ["To'liq Nasiya", "debt"],
+                  ] as const
+                ).map(([label, mode]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      const val = String(Math.round(netTotalUzs));
+                      setCashUzs(mode === "cash" ? val : "0");
+                      setCashUsd("0");
+                      setCardUzs(mode === "card" ? val : "0");
+                      setTransferUzs(mode === "transfer" ? val : "0");
+                      setDebtUzs(mode === "debt" ? val : "0");
+                    }}
+                    className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#1E40AF] hover:bg-blue-50 hover:text-[#1E40AF]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="flex items-center justify-between gap-2">
                 <label>Naqd (UZS):</label>
                 <NumericInput
@@ -539,7 +644,7 @@ export const POSPage: React.FC = () => {
               <button
                 onClick={() => saleMutation.mutate()}
                 disabled={saleMutation.isPending}
-                className="rounded bg-[#F5C242] px-4 py-1.5 text-xs font-bold text-slate-900 hover:bg-amber-400"
+                className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
               >
                 {saleMutation.isPending ? "Saqlanmoqda..." : "Chekni yopish"}
               </button>
@@ -559,7 +664,7 @@ export const POSPage: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => cartRef.current?.scrollIntoView({ behavior: "smooth" })}
+          onClick={() => setMobilePane("cart")}
           className="flex flex-1 items-center justify-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
         >
           <ShoppingCart className="h-4 w-4" /> Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
@@ -568,9 +673,9 @@ export const POSPage: React.FC = () => {
           type="button"
           onClick={openPaymentModal}
           disabled={cart.length === 0}
-          className="rounded bg-[#F5C242] px-4 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
+          className="rounded bg-white px-3.5 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
         >
-          To&apos;lov
+          To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
         </button>
       </div>
     </>
