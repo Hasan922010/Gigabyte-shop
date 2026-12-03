@@ -205,7 +205,10 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
                         ]
                     )
 
-                if doc.doc_type == WarehouseDocument.DocType.RECEIPT:
+                if doc.doc_type in (
+                    WarehouseDocument.DocType.RECEIPT,
+                    WarehouseDocument.DocType.INITIAL_BALANCE,
+                ):
                     _recalculate_weighted_cost(product, item.quantity, item.price_usd)
                     if item.selling_price_usd is not None and item.selling_price_usd > Decimal("0"):
                         product.selling_price_usd = item.selling_price_usd

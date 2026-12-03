@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowLeftRight,
-  Camera,
   ClipboardCheck,
   Eye,
   FileMinus2,
@@ -14,27 +13,17 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
-import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
+import { productsApi, warehouseApi } from "../../api/endpoints";
 import { DataGrid } from "../../components/DataGrid";
-import { QuickCounterpartyModal, QuickProductModal } from "../../components/QuickCreateModals";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
-import { NumericInput } from "../../components/ui/NumericInput";
-import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
 import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { StockBalance, Warehouse, WarehouseDocType, WarehouseDocument } from "../../types";
 import { formatUsd, formatUzs } from "../../utils/format";
 import { DOC_STATUS_LABELS, DOC_TYPE_LABELS, translateLabel } from "../../utils/labels";
-
-interface DraftDocItem {
-  product: string;
-  quantity: string;
-  price_usd: string;
-  selling_price_usd: string;
-  serialsText: string;
-}
+import { WarehouseDocDetail } from "./WarehouseDocDetail";
+import { WarehouseDocForm } from "./WarehouseDocForm";
 
 const DOC_TYPE_CARDS: Array<{
   type: WarehouseDocType;
@@ -99,7 +88,6 @@ export const WarehousePage: React.FC = () => {
   const [view, setView] = useState<"stock" | "docs" | "warehouses">("stock");
   const [search, setSearch] = useState("");
 
-  // Warehouse modal
   const [whModal, setWhModal] = useState(false);
   const [editingWh, setEditingWh] = useState<Warehouse | null>(null);
   const [whName, setWhName] = useState("");
@@ -109,22 +97,9 @@ export const WarehousePage: React.FC = () => {
     onConfirm: () => void;
   } | null>(null);
 
-  // Document inline views (no modal)
   const [selectedDocType, setSelectedDocType] = useState<WarehouseDocType | null>(null);
   const [docCreating, setDocCreating] = useState(false);
   const [detailDoc, setDetailDoc] = useState<WarehouseDocument | null>(null);
-  const [scanCode, setScanCode] = useState("");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [docNumber, setDocNumber] = useState("");
-  const [docType, setDocType] = useState<WarehouseDocType>("RECEIPT");
-  const [srcWh, setSrcWh] = useState<string>("");
-  const [dstWh, setDstWh] = useState<string>("");
-  const [supplierId, setSupplierId] = useState<string>("");
-  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
-  const [quickProductRowIdx, setQuickProductRowIdx] = useState<number | null>(null);
-  const [docItems, setDocItems] = useState<DraftDocItem[]>([
-    { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
-  ]);
 
   const { data: stock = [], isLoading: stockLoading } = useQuery({
     queryKey: ["stock", activeWarehouseId, search],
@@ -142,10 +117,10 @@ export const WarehousePage: React.FC = () => {
     queryFn: warehouseApi.warehouses,
   });
 
-  const { data: products = [] } = useQuery({
+  const { data: products = [], isLoading: productsLoading } = useQuery({
     queryKey: ["products", ""],
     queryFn: () => productsApi.list(""),
-    enabled: docCreating || view === "stock",
+    enabled: view === "stock" || view === "docs",
   });
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -169,51 +144,13 @@ export const WarehousePage: React.FC = () => {
     };
   }, [stock, productMap, shopRate]);
 
-  const { data: suppliers = [] } = useQuery({
-    queryKey: ["suppliers", ""],
-    queryFn: () => salesApi.suppliers(""),
-    enabled: docCreating,
-  });
-
-  const handleBarcodeScan = async (raw: string) => {
-    const code = raw.trim();
-    if (!code) return;
-    let found = products.find((p) => p.barcode === code);
-    if (!found) {
-      try {
-        found = await productsApi.byBarcode(code);
-      } catch {
-        toast.error(`Shtrix-kod topilmadi: ${code}`);
-        return;
-      }
-    }
-    const pid = String(found.id);
-    setDocItems((prev) => {
-      const existingIdx = prev.findIndex((r) => r.product === pid);
-      if (existingIdx >= 0) {
-        return prev.map((r, i) =>
-          i === existingIdx ? { ...r, quantity: String(Number(r.quantity || 0) + 1) } : r
-        );
-      }
-      const nextRow = {
-        product: pid,
-        quantity: "1",
-        price_usd: found.cost_price_usd ?? "0.00",
-        selling_price_usd: found.selling_price_usd ?? "",
-        serialsText: "",
-      };
-      if (prev.length === 1 && !prev[0].product) return [nextRow];
-      return [...prev, nextRow];
-    });
-    toast.success(`"${found.name}" qo'shildi`);
-  };
-
   const postMutation = useMutation({
     mutationFn: (id: number) => warehouseApi.postDocument(id),
     onSuccess: (doc) => {
       toast.success(`Hujjat ${doc.doc_number} tasdiqlandi`);
       queryClient.invalidateQueries({ queryKey: ["warehouse-docs"] });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["suppliers"] });
     },
     onError: (err: unknown) => {
@@ -231,35 +168,6 @@ export const WarehousePage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["warehouse-docs"] });
     },
     onError: () => toast.error("Hujjatni o'chirishda xatolik"),
-  });
-
-  const createDocMutation = useMutation({
-    mutationFn: () =>
-      warehouseApi.createDocument({
-        doc_number: docNumber,
-        doc_type: docType,
-        source_warehouse: srcWh ? Number(srcWh) : null,
-        target_warehouse: dstWh ? Number(dstWh) : null,
-        supplier: docType === "RECEIPT" && supplierId ? Number(supplierId) : null,
-        exchange_rate: String(shopRate || 0),
-        items: docItems.map((it) => ({
-          product: Number(it.product),
-          quantity: Number(it.quantity),
-          price_usd: it.price_usd || "0.00",
-          selling_price_usd:
-            docType === "RECEIPT" && it.selling_price_usd.trim() ? it.selling_price_usd.trim() : null,
-          serial_numbers: it.serialsText
-            .split(/[\n,;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-        })),
-      }),
-    onSuccess: (doc) => {
-      setDocCreating(false);
-      toast.success(`Hujjat ${doc.doc_number} yaratildi`);
-      queryClient.invalidateQueries({ queryKey: ["warehouse-docs"] });
-    },
-    onError: () => toast.error("Hujjat yaratishda xatolik"),
   });
 
   const saveWhMutation = useMutation({
@@ -333,16 +241,7 @@ export const WarehousePage: React.FC = () => {
           )}
           {view === "docs" && canManageDocs && !docCreating && !detailDoc && (
             <button
-              onClick={() => {
-                setDocNumber(`DOC-${Date.now().toString().slice(-6)}`);
-                setDocType(selectedDocType ?? "RECEIPT");
-                setSrcWh("");
-                setDstWh(activeWarehouseId ? String(activeWarehouseId) : warehouses[0] ? String(warehouses[0].id) : "");
-                setDocItems([
-                  { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
-                ]);
-                setDocCreating(true);
-              }}
+              onClick={() => setDocCreating(true)}
               className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi hujjat
@@ -632,7 +531,10 @@ export const WarehousePage: React.FC = () => {
               >
                 Bekor
               </button>
-              <button type="submit" className="rounded bg-white px-3 py-1.5 text-xs font-semibold">
+              <button
+                type="submit"
+                className="rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white"
+              >
                 Saqlash
               </button>
             </div>
@@ -641,324 +543,26 @@ export const WarehousePage: React.FC = () => {
       )}
 
       {view === "docs" && docCreating && (
-        <div className="rounded border border-slate-300 bg-white p-4">
-          <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
-            <h3 className="text-sm font-bold text-slate-900">Yangi ombor hujjati</h3>
-            <button
-              type="button"
-              onClick={() => setDocCreating(false)}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Ro&apos;yxatga qaytish
-            </button>
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              createDocMutation.mutate();
-            }}
-            className="space-y-3"
-          >
-            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <div>
-                <label className="mb-1 block font-medium">Hujjat № *</label>
-                <input
-                  required
-                  value={docNumber}
-                  onChange={(e) => setDocNumber(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium">Turi *</label>
-                <select
-                  value={docType}
-                  onChange={(e) => setDocType(e.target.value as WarehouseDocType)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5"
-                >
-                  <option value="INITIAL_BALANCE">Boshlang&apos;ich qoldiq</option>
-                  <option value="RECEIPT">Tovar kirim</option>
-                  <option value="TRANSFER">Ko&apos;chirish</option>
-                  <option value="INVENTORY">Inventarizatsiya</option>
-                  <option value="WRITE_OFF">Hisobdan chiqarish</option>
-                  <option value="SURPLUS">Ortiqcha kirim</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-medium">Manba ombor</label>
-                <select
-                  value={srcWh}
-                  onChange={(e) => setSrcWh(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5"
-                >
-                  <option value="">—</option>
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-medium">Maqsad ombor</label>
-                <select
-                  value={dstWh}
-                  onChange={(e) => setDstWh(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5"
-                >
-                  <option value="">—</option>
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {docType === "RECEIPT" && (
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block font-medium">Ta&apos;minotchi *</label>
-                  <ReferenceSelect
-                    required
-                    value={supplierId}
-                    onChange={setSupplierId}
-                    placeholder="Ta'minotchi tanlang..."
-                    options={suppliers.map((s) => ({
-                      value: s.id,
-                      label: `${s.full_name} (${s.phone})`,
-                    }))}
-                    onCreateClick={() => setQuickSupplierOpen(true)}
-                    createTitle="Yangi ta'minotchi yaratish"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs">
-              <input
-                type="text"
-                value={scanCode}
-                onChange={(e) => setScanCode(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleBarcodeScan(scanCode);
-                    setScanCode("");
-                  }
-                }}
-                placeholder="Shtrix-kod skanerlang (Enter)..."
-                className="min-w-[200px] flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setScannerOpen(true)}
-                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 font-medium hover:bg-slate-100"
-              >
-                <Camera className="h-3.5 w-3.5" /> Kamera skaner
-              </button>
-            </div>
-
-            <div className="max-h-96 space-y-2 overflow-y-auto border-y border-slate-200 py-2">
-              {docItems.map((item, idx) => (
-                <div key={idx} className="grid grid-cols-12 items-start gap-2 rounded bg-slate-50 p-2 text-xs">
-                  <div className={docType === "RECEIPT" ? "col-span-12 sm:col-span-5" : "col-span-12 sm:col-span-7"}>
-                    <ReferenceSelect
-                      searchable
-                      required
-                      value={item.product}
-                      onChange={(val) => {
-                        const selected = products.find((p) => String(p.id) === val);
-                        setDocItems((prev) =>
-                          prev.map((row, i) =>
-                            i === idx
-                              ? {
-                                  ...row,
-                                  product: val,
-                                  price_usd: selected?.cost_price_usd ?? row.price_usd,
-                                  selling_price_usd: selected?.selling_price_usd ?? row.selling_price_usd,
-                                }
-                              : row
-                          )
-                        );
-                      }}
-                      placeholder="Tovar nomi, SKU yoki shtrix-kod..."
-                      options={products.map((p) => ({
-                        value: p.id,
-                        label: `${p.name} — ${p.sku}${p.barcode && p.barcode !== p.sku ? ` (${p.barcode})` : ""}`,
-                      }))}
-                      onCreateClick={() => setQuickProductRowIdx(idx)}
-                      createTitle="Yangi tovar yaratish"
-                    />
-                  </div>
-                  <div className={docType === "RECEIPT" ? "col-span-4 sm:col-span-2" : "col-span-5 sm:col-span-2"}>
-                    <NumericInput
-                      allowDecimal={false}
-                      required
-                      placeholder="Soni"
-                      value={item.quantity}
-                      onValueChange={(val) =>
-                        setDocItems((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, quantity: val } : row))
-                        )
-                      }
-                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
-                    />
-                  </div>
-                  <div className={docType === "RECEIPT" ? "col-span-4 sm:col-span-2" : "col-span-5 sm:col-span-2"}>
-                    <NumericInput
-                      placeholder={docType === "RECEIPT" ? "Tannarx ($)" : "$ Narxi"}
-                      value={item.price_usd}
-                      onValueChange={(val) =>
-                        setDocItems((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, price_usd: val } : row))
-                        )
-                      }
-                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
-                    />
-                  </div>
-                  {docType === "RECEIPT" && (
-                    <div className="col-span-4 sm:col-span-2">
-                      <NumericInput
-                        placeholder="Sotuv ($)"
-                        value={item.selling_price_usd}
-                        onValueChange={(val) =>
-                          setDocItems((prev) =>
-                            prev.map((row, i) => (i === idx ? { ...row, selling_price_usd: val } : row))
-                          )
-                        }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
-                      />
-                    </div>
-                  )}
-                  <div className="col-span-2 flex justify-end sm:col-span-1">
-                    {docItems.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label="Qatorni o'chirish"
-                        onClick={() => setDocItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 text-red-600 hover:bg-red-100 rounded"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() =>
-                  setDocItems((prev) => [
-                    ...prev,
-                    { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
-                  ])
-                }
-                className="flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
-              >
-                <Plus className="h-3.5 w-3.5" /> Qator qo&apos;shish
-              </button>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDocCreating(false)}
-                  className="rounded border border-slate-300 px-3 py-1.5 text-xs"
-                >
-                  Bekor
-                </button>
-                <button
-                  type="submit"
-                  disabled={createDocMutation.isPending}
-                  className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-                >
-                  Qoralama saqlash
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
+        <WarehouseDocForm
+          initialDocType={selectedDocType ?? "RECEIPT"}
+          defaultWarehouseId={activeWarehouseId}
+          warehouses={warehouses}
+          products={products}
+          productsLoading={productsLoading}
+          shopRate={shopRate}
+          onClose={() => setDocCreating(false)}
+        />
       )}
 
       {view === "docs" && detailDoc && (
-        <div className="rounded border border-slate-300 bg-white p-4">
-          <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
-            <h3 className="text-sm font-bold text-slate-900">
-              Hujjat {detailDoc.doc_number} ({translateLabel(DOC_TYPE_LABELS, detailDoc.doc_type)})
-            </h3>
-            <button
-              type="button"
-              onClick={() => setDetailDoc(null)}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Ro&apos;yxatga qaytish
-            </button>
-          </div>
-          <div className="space-y-2 text-xs">
-            <div className="flex flex-wrap justify-between gap-2 text-slate-600">
-              <span>Holati: <strong>{translateLabel(DOC_STATUS_LABELS, detailDoc.status)}</strong></span>
-              {detailDoc.supplier_name && (
-                <span>Ta&apos;minotchi: <strong>{detailDoc.supplier_name}</strong></span>
-              )}
-              <span>Jami: <strong className="font-mono">{formatUsd(detailDoc.total_amount_usd)}</strong></span>
-            </div>
-            <div className="overflow-x-auto rounded border border-slate-200">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-slate-100">
-                  <tr>
-                    <th className="border-b px-2 py-1.5">Tovar</th>
-                    <th className="border-b px-2 py-1.5 text-right">Soni</th>
-                    <th className="border-b px-2 py-1.5 text-right">Narx ($)</th>
-                    <th className="border-b px-2 py-1.5">S/N</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detailDoc.items.map((it, i) => (
-                    <tr key={it.id ?? i} className="border-b last:border-b-0">
-                      <td className="px-2 py-1.5">{it.product_name ?? it.product}</td>
-                      <td className="px-2 py-1.5 text-right font-mono">{it.quantity}</td>
-                      <td className="px-2 py-1.5 text-right font-mono">{formatUsd(it.price_usd)}</td>
-                      <td className="px-2 py-1.5 font-mono text-[11px]">
-                        {it.serial_numbers?.length ? it.serial_numbers.join(", ") : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-      {quickSupplierOpen && (
-        <QuickCounterpartyModal
-          kind="supplier"
-          onClose={() => setQuickSupplierOpen(false)}
-          onCreated={(s) => setSupplierId(String(s.id))}
+        <WarehouseDocDetail
+          doc={detailDoc}
+          productMap={productMap}
+          shopRate={shopRate}
+          onClose={() => setDetailDoc(null)}
         />
       )}
 
-      {quickProductRowIdx !== null && (
-        <QuickProductModal
-          onClose={() => setQuickProductRowIdx(null)}
-          onCreated={(p) => {
-            setDocItems((prev) =>
-              prev.map((row, i) =>
-                i === quickProductRowIdx
-                  ? { ...row, product: String(p.id), price_usd: p.cost_price_usd ?? row.price_usd }
-                  : row
-              )
-            );
-          }}
-        />
-      )}
-      {scannerOpen && (
-        <BarcodeScannerModal
-          onDetected={(code) => {
-            setScannerOpen(false);
-            handleBarcodeScan(code);
-          }}
-          onClose={() => setScannerOpen(false)}
-        />
-      )}
       {confirmState && (
         <ConfirmModal
           open

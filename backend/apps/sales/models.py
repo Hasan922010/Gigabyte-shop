@@ -11,7 +11,7 @@ class Customer(SoftDeleteMixin, TimeStampedModel):
     """Store customer with UZS/USD debt tracking (Nasiya)."""
 
     full_name = models.CharField(max_length=255, db_index=True)
-    phone = models.CharField(max_length=32, unique=True, db_index=True)
+    phone = models.CharField(max_length=32, db_index=True)
     debt_uzs = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
     debt_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
 
@@ -21,6 +21,11 @@ class Customer(SoftDeleteMixin, TimeStampedModel):
             models.CheckConstraint(
                 check=Q(debt_uzs__gte=Decimal("0")) & Q(debt_usd__gte=Decimal("0")),
                 name="customer_debt_non_negative",
+            ),
+            models.UniqueConstraint(
+                fields=["phone"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_active_customer_phone",
             ),
         ]
 
@@ -32,7 +37,7 @@ class Supplier(SoftDeleteMixin, TimeStampedModel):
     """Store supplier with UZS/USD balance tracking (accounts payable)."""
 
     full_name = models.CharField(max_length=255, db_index=True)
-    phone = models.CharField(max_length=32, unique=True, db_index=True)
+    phone = models.CharField(max_length=32, db_index=True)
     debt_uzs = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
     debt_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
 
@@ -42,6 +47,11 @@ class Supplier(SoftDeleteMixin, TimeStampedModel):
             models.CheckConstraint(
                 check=Q(debt_uzs__gte=Decimal("0")) & Q(debt_usd__gte=Decimal("0")),
                 name="supplier_debt_non_negative",
+            ),
+            models.UniqueConstraint(
+                fields=["phone"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_active_supplier_phone",
             ),
         ]
 

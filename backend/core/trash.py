@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -128,7 +129,18 @@ class TrashRestoreView(APIView):
         if not cfg:
             return Response({"detail": "Noto'g'ri obyekt turi."}, status=status.HTTP_400_BAD_REQUEST)
 
-        obj.restore()
+        try:
+            obj.restore()
+        except IntegrityError:
+            return Response(
+                {
+                    "detail": (
+                        "Shu artikul, shtrix-kod yoki telefon raqamli faol yozuv allaqachon mavjud. "
+                        "Avval faol dublikatni o'zgartiring yoki o'chiring."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         AuditLog.objects.create(
             user=request.user,
             action="RESTORE",

@@ -292,3 +292,45 @@ class SalesPOSFlowTests(APITestCase):
         del_resp = self.client.delete(reverse("supplier-detail", args=[sup.id]))
         self.assertEqual(del_resp.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_serialized_product_requires_serial_and_supplier_uzs_to_usd_settle(self):
+        self.client.force_authenticate(user=self.cashier)
+        self.client.post(reverse("shift_open"), {"opening_cash_uzs": "2000000.00"}, format="json")
+
+        # Selling serialized laptop with empty serial_numbers must fail
+        bad_sale = self.client.post(
+            reverse("sale-list"),
+            {
+                "warehouse_id": self.warehouse.id,
+                "paid_cash_uzs": "13000000.00",
+                "items": [{"product_id": self.laptop.id, "quantity": 1, "serial_numbers": []}],
+            },
+            format="json",
+        )
+        self.assertEqual(bad_sale.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Settle supplier USD debt using UZS cash (1285000 UZS @ 12850 = $100.00)
+        sup = Supplier.objects.create(
+            full_name="Conv Supplier", phone="+998907776655", debt_usd=Decimal("150.00")
+        )
+        settle_resp = self.client.post(
+            reverse("supplier-settle", args=[sup.id]),
+            {"direction": "PAY", "amount_uzs": "1285000.00", "amount_usd": "0.00"},
+            format="json",
+        )
+        self.assertEqual(settle_resp.status_code, status.HTTP_200_OK)
+        sup.refresh_from_db()
+        self.assertEqual(sup.debt_usd, Decimal("50.00"))
+
+        # Soft-deleted customer phone can be reused immediately
+        admin = User.objects.create_user(
+            username="admin_reuse", password="StrongPass123!", role=User.Role.ADMIN
+        )
+        self.client.force_authenticate(user=admin)
+        self.client.delete(reverse("customer-detail", args=[self.customer.id]))
+        recreate_resp = self.client.post(
+            reverse("customer-list"),
+            {"full_name": "Yangi Ali", "phone": self.customer.phone},
+            format="json",
+        )
+        self.assertEqual(recreate_resp.status_code, status.HTTP_201_CREATED)
+

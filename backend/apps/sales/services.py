@@ -3,6 +3,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
+from django.db.models import Case, DecimalField, F, Sum, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -30,21 +32,37 @@ def _get_target_open_shift(*, user) -> CashShift | None:
 
 
 def _get_shift_available_cash(_shift: CashShift | None = None) -> tuple[Decimal, Decimal]:
-    """Compute cumulative (UZS, USD) cash register balance across shifts and movements."""
-    first_shift = CashShift.objects.order_by("opened_at", "id").first()
-    avail_uzs = first_shift.opening_cash_uzs if first_shift is not None else Decimal("0.00")
-    avail_usd = Decimal("0.00")
-    for mv in CashMovement.objects.all():
-        if mv.movement_type in (
-            CashMovement.MovementType.CASH_OUT,
-            CashMovement.MovementType.REFUND_OUT,
-        ):
-            avail_uzs -= mv.amount_uzs
-            avail_usd -= mv.amount_usd
-        else:
-            avail_uzs += mv.amount_uzs
-            avail_usd += mv.amount_usd
-    return avail_uzs, avail_usd
+    """Compute cumulative (UZS, USD) cash register balance via SQL aggregation."""
+    first_shift = CashShift.objects.order_by("opened_at", "id").only("opening_cash_uzs").first()
+    opening_uzs = first_shift.opening_cash_uzs if first_shift is not None else Decimal("0.00")
+    out_types = (
+        CashMovement.MovementType.CASH_OUT,
+        CashMovement.MovementType.REFUND_OUT,
+    )
+    dec_field = DecimalField(max_digits=15, decimal_places=2)
+    agg = CashMovement.objects.aggregate(
+        net_uzs=Coalesce(
+            Sum(
+                Case(
+                    When(movement_type__in=out_types, then=-F("amount_uzs")),
+                    default=F("amount_uzs"),
+                    output_field=dec_field,
+                )
+            ),
+            Decimal("0.00"),
+        ),
+        net_usd=Coalesce(
+            Sum(
+                Case(
+                    When(movement_type__in=out_types, then=-F("amount_usd")),
+                    default=F("amount_usd"),
+                    output_field=dec_field,
+                )
+            ),
+            Decimal("0.00"),
+        ),
+    )
+    return opening_uzs + agg["net_uzs"], agg["net_usd"]
 
 
 def open_shift(*, cashier, opening_cash_uzs: Decimal) -> CashShift:
@@ -188,7 +206,7 @@ def create_sale(
             )
 
             serial_list = [str(s).strip() for s in item.get("serial_numbers", []) if str(s).strip()]
-            if product.has_serial_number and serial_list:
+            if product.has_serial_number:
                 if len(serial_list) != qty or len(set(serial_list)) != qty:
                     raise ValidationError(
                         f"'{product.name}' uchun {qty} ta unikal seriya raqami kiritilishi shart."

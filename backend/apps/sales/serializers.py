@@ -1,11 +1,17 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from .models import CashMovement, CashShift, Customer, DebtLedger, Sale, SaleItem, Supplier
 
 
 class CustomerSerializer(serializers.ModelSerializer):
+    phone = serializers.CharField(
+        max_length=32,
+        validators=[UniqueValidator(queryset=Customer.objects.all(), message="Ushbu telefon raqami band.")],
+    )
+
     class Meta:
         model = Customer
         fields = ("id", "full_name", "phone", "debt_uzs", "debt_usd", "created_at")
@@ -13,6 +19,11 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 
 class SupplierSerializer(serializers.ModelSerializer):
+    phone = serializers.CharField(
+        max_length=32,
+        validators=[UniqueValidator(queryset=Supplier.objects.all(), message="Ushbu telefon raqami band.")],
+    )
+
     class Meta:
         model = Supplier
         fields = ("id", "full_name", "phone", "debt_uzs", "debt_usd", "created_at")

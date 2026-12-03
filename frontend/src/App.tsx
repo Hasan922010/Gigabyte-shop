@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ensureAccessToken } from "./api/client";
 import { authApi } from "./api/endpoints";
 import { LoginScreen } from "./components/LoginScreen";
 import { MainLayout } from "./layouts/MainLayout";
@@ -55,7 +56,9 @@ const PAGE_BY_KEY: Record<TabKey, React.ReactNode> = {
 
 export const App: React.FC = () => {
   const user = useAppStore((s) => s.user);
+  const accessToken = useAppStore((s) => s.accessToken);
   const setUser = useAppStore((s) => s.setUser);
+  const logout = useAppStore((s) => s.logout);
   const openTabs = useAppStore((s) => s.openTabs);
   const activeTabId = useAppStore((s) => s.activeTabId);
   const uiFontSize = useAppStore((s) => s.settings.uiFontSize);
@@ -80,14 +83,28 @@ export const App: React.FC = () => {
       queryClient.clear();
       return;
     }
-    authApi
-      .me()
-      .then((fresh) => setUser(fresh))
-      .catch(() => {});
-  }, [user?.id, queryClient, setUser]);
+    let cancelled = false;
+    ensureAccessToken()
+      .then(() => authApi.me())
+      .then((fresh) => {
+        if (!cancelled) setUser(fresh);
+      })
+      .catch(() => {
+        if (!cancelled && !useAppStore.getState().accessToken) {
+          logout();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, queryClient, setUser, logout]);
 
   if (!user) {
     return <LoginScreen />;
+  }
+
+  if (!accessToken) {
+    return <div className="p-6 text-center text-xs text-slate-600">Yuklanmoqda...</div>;
   }
 
   const allowedTabs = getAllowedTabs(user);

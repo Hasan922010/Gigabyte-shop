@@ -13,13 +13,19 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
 _IS_TESTING = "test" in sys.argv or os.environ.get("TESTING", "").lower() in ("1", "true")
 
 _raw_secret_key = os.environ.get("DJANGO_SECRET_KEY", "")
-if not _raw_secret_key or _raw_secret_key == "dev-insecure-secret-key-change-me":
+_PLACEHOLDER_SECRET_KEYS = {
+    "",
+    "dev-insecure-secret-key-change-me",
+    "change-me-in-production-use-long-random-string",
+}
+if _raw_secret_key in _PLACEHOLDER_SECRET_KEYS:
     if DEBUG or _IS_TESTING:
         SECRET_KEY = "dev-only-local-fallback-key"
     else:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is False.")
 else:
     SECRET_KEY = _raw_secret_key
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", str(not DEBUG)).lower() in ("1", "true", "yes")
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend").split(",")

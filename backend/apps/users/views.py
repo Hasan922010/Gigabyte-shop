@@ -21,7 +21,7 @@ def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
-        secure=not settings.DEBUG,
+        secure=settings.COOKIE_SECURE,
         samesite="Lax",
         path=REFRESH_COOKIE_PATH,
         max_age=7 * 24 * 60 * 60,

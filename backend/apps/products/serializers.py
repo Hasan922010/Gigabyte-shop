@@ -2,6 +2,7 @@ import re
 from decimal import Decimal
 
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from apps.currency.services import get_current_rate
 from .models import Category, Product, ProductSerial
@@ -21,6 +22,14 @@ class ProductPOSSerializer(serializers.ModelSerializer):
 
     category_name = serializers.CharField(source="category.name", read_only=True)
     price_uzs = serializers.SerializerMethodField()
+    sku = serializers.CharField(
+        max_length=64,
+        validators=[UniqueValidator(queryset=Product.objects.all(), message="Ushbu artikul (SKU) band.")],
+    )
+    barcode = serializers.CharField(
+        max_length=64,
+        validators=[UniqueValidator(queryset=Product.objects.all(), message="Ushbu shtrix-kod band.")],
+    )
 
     class Meta:
         model = Product

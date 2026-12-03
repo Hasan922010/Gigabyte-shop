@@ -1,3 +1,16 @@
+x-backend-common: &backend-common
+  image: gigabayte-backend:latest
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    POSTGRES_HOST: postgres
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+  volumes:
+    - ./backend:/app
+
 services:
   postgres:
     image: postgres:15-alpine
@@ -31,74 +44,47 @@ services:
       retries: 5
 
   backend:
-    image: gigabayte-backend:latest
+    <<: *backend-common
     build:
       context: ./backend
       dockerfile: Dockerfile
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      POSTGRES_HOST: postgres
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
     ports:
       - "8000:8000"
-    volumes:
-      - ./backend:/app
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     command: >
       sh -c "python manage.py migrate --noinput &&
              uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
 
   celery_worker:
-    image: gigabayte-backend:latest
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      POSTGRES_HOST: postgres
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-    volumes:
-      - ./backend:/app
+    <<: *backend-common
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
+      backend:
         condition: service_healthy
     command: celery -A config worker -l INFO
 
   celery_beat:
-    image: gigabayte-backend:latest
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      POSTGRES_HOST: postgres
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-    volumes:
-      - ./backend:/app
+    <<: *backend-common
     depends_on:
-      postgres:
+      backend:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-    command: celery -A config beat -l INFO
+    command: celery -A config beat -l INFO -s /tmp/celerybeat-schedule
 
   frontend:
     image: gigabayte-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     restart: unless-stopped
     environment:
       VITE_API_TARGET: http://backend:8000
@@ -109,9 +95,9 @@ services:
       - ./frontend:/app
       - /app/node_modules
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:
   redis_data:
-

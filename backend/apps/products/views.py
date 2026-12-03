@@ -80,8 +80,8 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             cat_map = {c.name.strip().lower(): c.id for c in Category.objects.all()}
-            existing_skus = set(Product.all_objects.values_list("sku", flat=True))
-            existing_barcodes = set(Product.all_objects.values_list("barcode", flat=True))
+            existing_skus = set(Product.objects.values_list("sku", flat=True))
+            existing_barcodes = set(Product.objects.values_list("barcode", flat=True))
 
             to_create = []
             failed = 0

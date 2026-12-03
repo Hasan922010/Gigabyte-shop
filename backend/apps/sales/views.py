@@ -132,7 +132,7 @@ class SupplierViewSet(viewsets.ModelViewSet):
                 supplier=supplier,
                 status=WarehouseDocument.Status.POSTED,
             )
-            .select_related("target_warehouse", "created_by")
+            .select_related("source_warehouse", "target_warehouse", "created_by")
             .order_by("-created_at")
         )
         rows = [
@@ -233,7 +233,7 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
             idempotency_key=idempotency_key,
             correlation_id=getattr(request, "correlation_id", ""),
         )
-        return Response(SaleSerializer(sale).data, status=status.HTTP_201_CREATED)
+        return Response(self.get_serializer(sale).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="return")
     def return_receipt(self, request, pk=None):
@@ -242,7 +242,7 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
             user=request.user,
             correlation_id=getattr(request, "correlation_id", ""),
         )
-        return Response(SaleSerializer(sale).data, status=status.HTTP_200_OK)
+        return Response(self.get_serializer(sale).data, status=status.HTTP_200_OK)
 
 
 class CashMovementListCreateView(generics.ListCreateAPIView):

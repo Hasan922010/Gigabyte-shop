@@ -1,0 +1,38 @@
+# Production override:
+# docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  backend:
+    environment:
+      DJANGO_DEBUG: "False"
+    ports: !reset []
+    volumes: !reset []
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2"
+
+  celery_worker:
+    environment:
+      DJANGO_DEBUG: "False"
+    volumes: !reset []
+
+  celery_beat:
+    environment:
+      DJANGO_DEBUG: "False"
+    volumes: !reset []
+
+  frontend:
+    image: gigabayte-frontend:prod
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: prod
+    environment: !reset []
+    ports: !override
+      - "${APP_PORT:-80}:80"
+    volumes: !reset []

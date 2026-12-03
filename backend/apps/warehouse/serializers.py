@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import StockBalance, Warehouse, WarehouseDocument, WarehouseDocumentItem
@@ -91,9 +93,29 @@ class WarehouseDocumentSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         items_data = validated_data.pop("items", [])
-        doc = WarehouseDocument.objects.create(**validated_data)
+        total_usd = sum(
+            (Decimal(item.get("quantity", 0)) * item.get("price_usd", Decimal("0.00")) for item in items_data),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
+        doc = WarehouseDocument.objects.create(total_amount_usd=total_usd, **validated_data)
         WarehouseDocumentItem.objects.bulk_create(
             [WarehouseDocumentItem(document=doc, **item) for item in items_data]
         )
         return doc
+
+    def update(self, instance, validated_data):
+        items_data = validated_data.pop("items", None)
+        for attr, val in validated_data.items():
+            setattr(instance, attr, val)
+        if items_data is not None:
+            instance.items.all().delete()
+            WarehouseDocumentItem.objects.bulk_create(
+                [WarehouseDocumentItem(document=instance, **item) for item in items_data]
+            )
+            instance.total_amount_usd = sum(
+                (Decimal(item.get("quantity", 0)) * item.get("price_usd", Decimal("0.00")) for item in items_data),
+                Decimal("0.00"),
+            ).quantize(Decimal("0.01"))
+        instance.save()
+        return instance
 

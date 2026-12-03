@@ -30,8 +30,8 @@ class Product(SoftDeleteMixin, TimeStampedModel):
     """Catalog item with USD cost/selling prices and optional S/N tracking."""
 
     name = models.CharField(max_length=255, db_index=True)
-    sku = models.CharField(max_length=64, unique=True)
-    barcode = models.CharField(max_length=64, unique=True, db_index=True)
+    sku = models.CharField(max_length=64)
+    barcode = models.CharField(max_length=64, db_index=True)
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
@@ -53,6 +53,16 @@ class Product(SoftDeleteMixin, TimeStampedModel):
             models.CheckConstraint(
                 check=Q(cost_price_usd__gte=Decimal("0")) & Q(selling_price_usd__gte=Decimal("0")),
                 name="product_prices_non_negative",
+            ),
+            models.UniqueConstraint(
+                fields=["sku"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_active_product_sku",
+            ),
+            models.UniqueConstraint(
+                fields=["barcode"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_active_product_barcode",
             ),
         ]
 

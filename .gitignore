@@ -218,3 +218,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local Docker image archive & DB backup for offline PC transfer
+gigabayte-images.tar
+backup.sql

@@ -99,3 +99,48 @@ class WarehouseDocumentFlowTests(APITestCase):
         self.assertEqual(sb_hall.quantity, 1)
         self.assertEqual(ProductSerial.objects.get(serial_number="IMEI-001").warehouse, self.wh_hall)
 
+    def test_initial_balance_updates_cost_selling_price_and_total(self):
+        self.client.force_authenticate(user=self.warehouse_user)
+        mouse = Product.objects.create(
+            name="Logitech G102",
+            sku="LG-G102",
+            barcode="478000000555",
+            category=self.category,
+            has_serial_number=False,
+            cost_price_usd=Decimal("0.00"),
+            selling_price_usd=Decimal("0.00"),
+        )
+        create_resp = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-2026-0001",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "target_warehouse": self.wh_main.id,
+                "exchange_rate": "12850.00",
+                "items": [
+                    {
+                        "product": mouse.id,
+                        "quantity": 10,
+                        "price_usd": "15.00",
+                        "selling_price_usd": "22.00",
+                        "serial_numbers": [],
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_resp.data["total_amount_usd"], "150.00")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            post_resp = self.client.post(
+                reverse("warehouse-document-post-document", args=[create_resp.data["id"]])
+            )
+        self.assertEqual(post_resp.status_code, status.HTTP_200_OK)
+
+        mouse.refresh_from_db()
+        self.assertEqual(mouse.cost_price_usd, Decimal("15.00"))
+        self.assertEqual(mouse.selling_price_usd, Decimal("22.00"))
+        sb = StockBalance.objects.get(warehouse=self.wh_main, product=mouse)
+        self.assertEqual(sb.quantity, 10)
+
