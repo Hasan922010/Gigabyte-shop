@@ -1,5 +1,8 @@
 x-backend-common: &backend-common
   image: gigabayte-backend:latest
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
   restart: unless-stopped
   env_file:
     - path: .env
@@ -8,6 +11,8 @@ x-backend-common: &backend-common
     POSTGRES_HOST: postgres
     REDIS_URL: redis://redis:6379/0
     CELERY_BROKER_URL: redis://redis:6379/1
+    USE_SQLITE: "False"
+    USE_INMEMORY_CHANNELS: "False"
   volumes:
     - ./backend:/app
 
@@ -45,9 +50,6 @@ services:
 
   backend:
     <<: *backend-common
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
     ports:
       - "8000:8000"
     depends_on:
@@ -56,7 +58,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 5
