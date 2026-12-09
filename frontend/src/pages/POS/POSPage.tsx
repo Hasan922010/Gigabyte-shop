@@ -23,6 +23,37 @@ interface CartItem {
   customPriceUzs?: string;
 }
 
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `pos-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function extractSaleErrorMessage(err: unknown): string {
+  const respData = (err as { response?: { data?: unknown } })?.response?.data;
+  if (respData && typeof respData === "object") {
+    const obj = respData as Record<string, unknown>;
+    const nestedErr = obj.error as { message?: string } | undefined;
+    if (nestedErr?.message) return String(nestedErr.message);
+    if (typeof obj.detail === "string" && obj.detail) return obj.detail;
+    for (const val of Object.values(obj)) {
+      if (Array.isArray(val) && typeof val[0] === "string") return val[0];
+      if (typeof val === "string" && val) return val;
+    }
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return "Savdo yakunlanmadi";
+}
+
 export const POSPage: React.FC = () => {
   const activeWarehouseId = useAppStore((s) => s.activeWarehouseId);
   const shopRate = useAppStore((s) => s.shopRate);
@@ -224,7 +255,7 @@ export const POSPage: React.FC = () => {
   const saleMutation = useMutation({
     mutationFn: () => {
       if (!activeWarehouseId) throw new Error("Ombor tanlanmagan");
-      const idempotencyKey = crypto.randomUUID();
+      const idempotencyKey = generateIdempotencyKey();
       return salesApi.createSale(
         {
           warehouse_id: activeWarehouseId,
@@ -259,9 +290,7 @@ export const POSPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["cash-movements"] });
     },
     onError: (err: unknown) => {
-      const msg =
-        (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
-          ?.message ?? "Savdo yakunlanmadi";
+      const msg = extractSaleErrorMessage(err);
       setErrorMsg(msg);
       toast.error(msg);
     },
@@ -278,8 +307,9 @@ export const POSPage: React.FC = () => {
       )}
 
       {lastReceipt && <ReceiptPrint sale={lastReceipt} />}
+      <div className="flex h-full min-h-0 flex-1 flex-col gap-2 print:hidden">
       {!hasOpenShift && (
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-slate-800 print:hidden">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-slate-800">
           <span className="flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             Savdo qilish uchun kassa smenasi ochilmagan.
@@ -295,7 +325,7 @@ export const POSPage: React.FC = () => {
         </div>
       )}
       {/* POS Top Mode Switcher: Sale vs Receipts/Returns */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 print:hidden">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
           <button
             type="button"
@@ -331,7 +361,7 @@ export const POSPage: React.FC = () => {
       ) : (
       <>
       {/* Mobile Native POS Tab Switcher */}
-      <div className="mb-2 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-300 bg-white p-1 print:hidden lg:hidden">
+      <div className="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border border-slate-300 bg-white p-1 lg:hidden">
         <button
           type="button"
           onClick={() => setMobilePane("catalog")}
@@ -353,14 +383,14 @@ export const POSPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid h-full grid-cols-1 gap-3 pb-16 print:hidden lg:grid-cols-12 lg:pb-0">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 pb-14 lg:grid-cols-12 lg:pb-0">
       {/* Left: Search & Product Picker */}
       <div
         className={`${
           mobilePane === "catalog" ? "flex" : "hidden lg:flex"
-        } flex-col space-y-2 rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
+        } min-h-0 flex-col gap-2 overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <input
             ref={searchRef}
             type="search"
@@ -395,7 +425,7 @@ export const POSPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSelectedCategory("all")}
@@ -435,7 +465,7 @@ export const POSPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2">
+        <div className="grid min-h-0 flex-1 content-start grid-cols-1 gap-2 overflow-y-auto pr-0.5 md:grid-cols-2">
           {productsError ? (
             <div className="col-span-full">
               <QueryErrorBanner onRetry={() => refetchProducts()} />
@@ -518,13 +548,14 @@ export const POSPage: React.FC = () => {
         ref={cartRef}
         className={`${
           mobilePane === "cart" ? "flex" : "hidden lg:flex"
-        } flex-col justify-between rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
+        } min-h-0 flex-col overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
       >
-        <div className="space-y-2 overflow-y-auto">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-            <h3 className="text-sm font-bold text-slate-900">Savat ({cart.length})</h3>
-            <span className="text-[11px] text-slate-500">F2: Qidiruv | F4: Chegirma | F9: To&apos;lov</span>
-          </div>
+        <div className="mb-2 flex shrink-0 items-center justify-between border-b border-slate-200 pb-2">
+          <h3 className="text-sm font-bold text-slate-900">Savat ({cart.length})</h3>
+          <span className="text-[11px] text-slate-500">F2: Qidiruv | F4: Chegirma | F9: To&apos;lov</span>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
 
           {cart.length === 0 ? (
             <p className="py-10 text-center text-xs text-slate-600">Tovar tanlang</p>
@@ -585,7 +616,7 @@ export const POSPage: React.FC = () => {
           )}
         </div>
 
-        <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+        <div className="mt-3 shrink-0 space-y-2 border-t border-slate-200 pt-3">
           <div className="flex items-center justify-between text-xs">
             <label htmlFor="pos-discount-uzs">Chegirma (UZS) [F4]:</label>
             <NumericInput
@@ -913,6 +944,7 @@ export const POSPage: React.FC = () => {
       </div>
       </>
       )}
+      </div>
     </>
   );
 };

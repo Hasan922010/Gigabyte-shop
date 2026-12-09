@@ -184,14 +184,14 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
   const selectedUnitsCount = selectedReturnPayload.reduce((acc, x) => acc + x.quantity, 0);
 
   return (
-    <div className="grid h-full grid-cols-1 gap-3 pb-16 print:hidden lg:grid-cols-12 lg:pb-0">
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 print:hidden lg:grid-cols-12">
       {/* Left: Receipts list */}
       <div
         className={`${
           selectedSale ? "hidden lg:flex" : "flex"
-        } flex-col space-y-2 rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
+        } min-h-0 flex-col gap-2 overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
       >
-        <div className="relative">
+        <div className="relative shrink-0">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -202,7 +202,7 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {(
             [
               ["ALL", "Barchasi"],
@@ -228,7 +228,7 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
           </span>
         </div>
 
-        <div className="max-h-[65vh] space-y-1.5 overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
           {isLoading ? (
             <p className="py-8 text-center text-xs text-slate-500">Cheklar yuklanmoqda...</p>
           ) : filteredReceipts.length === 0 ? (
@@ -296,7 +296,7 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
       <div
         className={`${
           selectedSale ? "flex" : "hidden lg:flex"
-        } flex-col justify-between rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
+        } min-h-0 flex-col overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
       >
         {!selectedSale ? (
           <div className="flex flex-1 items-center justify-center py-12">
@@ -307,10 +307,9 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
             />
           </div>
         ) : (
-          <div className="flex h-full flex-col justify-between space-y-3">
-            <div className="space-y-3">
-              {/* Receipt header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            {/* Receipt header */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -345,7 +344,7 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
               </div>
 
               {/* Payment summary strip */}
-              <div className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs sm:grid-cols-4">
+              <div className="grid shrink-0 grid-cols-2 gap-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs sm:grid-cols-4">
                 <div>
                   <span className="text-[10px] text-slate-500">Chek summasi</span>
                   <p className="font-mono font-bold text-[#1E40AF]">
@@ -382,8 +381,8 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
               </div>
 
               {/* Sold items list */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
+              <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+                <div className="flex shrink-0 items-center justify-between text-xs">
                   <span className="font-bold text-slate-800">
                     Sotilgan tovarlar ({(selectedSale.items ?? []).length})
                   </span>
@@ -401,7 +400,7 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
                   )}
                 </div>
 
-                <div className="max-h-[42vh] space-y-1.5 overflow-y-auto pr-0.5">
+                <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
                   {(selectedSale.items ?? []).map((item) => {
                     const returnedQty = item.returned_quantity ?? 0;
                     const remainingQty = Math.max(0, item.quantity - returnedQty);
@@ -502,11 +501,10 @@ export const POSReceiptsPanel: React.FC<POSReceiptsPanelProps> = ({
                   })}
                 </div>
               </div>
-            </div>
 
             {/* Bottom Return Action Bar */}
             {selectedSale.status === "COMPLETED" && returnableItems.length > 0 && (
-              <div className="space-y-2 border-t border-slate-200 pt-2.5 text-xs">
+              <div className="shrink-0 space-y-2 border-t border-slate-200 pt-2.5 text-xs">
                 {!hasOpenShift && (
                   <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
                     Tovarni qaytarib olish uchun avval yuqoridan kassa smenasini oching.

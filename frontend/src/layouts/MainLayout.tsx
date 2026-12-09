@@ -103,7 +103,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
   }, [activeWarehouseId, warehouses, setActiveWarehouseId]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#F4F5F7] md:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#F4F5F7] md:flex-row">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-[#1E40AF] focus:px-3 focus:py-1.5 focus:text-xs focus:font-semibold focus:text-white"
@@ -246,7 +246,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
         </header>
 
         {/* Active Page Body */}
-        <main id="main-content" className="flex-1 overflow-y-auto p-3 pb-24 md:pb-3">{children}</main>
+        <main id="main-content" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3 pb-24 md:pb-3">{children}</main>
 
         {/* Mobile App Bottom Tab Bar */}
         <nav
