@@ -39,10 +39,44 @@ wait_for_ready() {
   echo "[OGOHLANTIRISH] Xizmatlar hali to'liq javob bermadi. Holatni tekshirish: ./run.sh logs"
 }
 
+wait_for_prod_ready() {
+  local port="${APP_PORT:-80}"
+  local base="http://localhost"
+  [[ "$port" != "80" ]] && base="http://localhost:${port}"
+  local lan_ip
+  lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  local lan_url="http://${lan_ip:-<LAN_IP>}"
+  [[ "$port" != "80" ]] && lan_url="${lan_url}:${port}"
+
+  echo "[INFO] Production xizmatlar ishga tushishi kutilmoqda..."
+  for _ in $(seq 1 40); do
+    if curl -sf "${base}/readyz" >/dev/null 2>&1; then
+      echo ""
+      echo "=========================================="
+      echo " Gigabayte ERP & POS (Production LAN) ishga tushdi!"
+      echo " Kompyuter : ${base}"
+      echo " Telefon   : ${lan_url}"
+      echo "=========================================="
+      return 0
+    fi
+    sleep 2
+  done
+  echo "[OGOHLANTIRISH] Xizmatlar hali to'liq javob bermadi. Holatni tekshirish: ./run.sh logs"
+}
+
 case "$CMD" in
   up)
     docker compose up -d
     wait_for_ready
+    ;;
+  prod)
+    PROD_COOKIE_SECURE="${PROD_COOKIE_SECURE:-False}" \
+    PROD_ALLOW_LAN_ACCESS="${PROD_ALLOW_LAN_ACCESS:-True}" \
+      docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+    wait_for_prod_ready
+    ;;
+  prod-down|prod-stop)
+    docker compose -f docker-compose.yml -f docker-compose.prod.yml down
     ;;
   build)
     docker compose up --build -d
@@ -68,7 +102,7 @@ case "$CMD" in
     docker compose ps
     ;;
   *)
-    echo "Foydalanish: ./run.sh [up|build|stop|restart|logs|test|superuser|status]"
+    echo "Foydalanish: ./run.sh [up|prod|prod-stop|build|stop|restart|logs|test|superuser|status]"
     exit 1
     ;;
 esac
