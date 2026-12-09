@@ -70,9 +70,27 @@ case "$CMD" in
     wait_for_ready
     ;;
   prod)
+    # Build frontend bundle via cached Node image and pack into cached Nginx image (no slow Docker Hub pull).
+    docker run --rm -v "${ROOT_DIR}/frontend:/app" -v gigabyte-shop_frontend_node_modules:/app/node_modules -w /app gigabayte-frontend:latest npm run build 2>/dev/null \
+      || docker compose exec -T frontend npm run build 2>/dev/null \
+      || true
+    if [[ -d "${ROOT_DIR}/frontend/dist" ]]; then
+      STAGE_DIR="$(mktemp -d)"
+      cp "${ROOT_DIR}/frontend/nginx.conf" "${STAGE_DIR}/nginx.conf"
+      cp -r "${ROOT_DIR}/frontend/dist" "${STAGE_DIR}/dist"
+      cat > "${STAGE_DIR}/Dockerfile" <<'EOF'
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+EOF
+      docker build -t gigabayte-frontend:prod "${STAGE_DIR}"
+      rm -rf "${STAGE_DIR}"
+    fi
     PROD_COOKIE_SECURE="${PROD_COOKIE_SECURE:-False}" \
     PROD_ALLOW_LAN_ACCESS="${PROD_ALLOW_LAN_ACCESS:-True}" \
-      docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+      docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
     wait_for_prod_ready
     ;;
   prod-down|prod-stop)
