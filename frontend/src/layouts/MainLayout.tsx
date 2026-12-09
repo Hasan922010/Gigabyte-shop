@@ -202,9 +202,9 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               </span>
             )}
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-bold text-slate-900">
+              <h1 className="truncate text-sm font-bold text-slate-900">
                 {openTabs.find((t) => t.id === activeTabId)?.title ?? (appTitle || "Gigabayte")}
-              </p>
+              </h1>
               {shopRate > 0 && (
                 <p className="truncate font-mono text-[10px] font-semibold text-[#1E40AF]">
                   $1 = {formatUzs(shopRate)}
@@ -266,6 +266,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               $1 = {shopRate ? formatUzs(shopRate) : "—"}
             </div>
             <span
+              role="status"
               title={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
               aria-label={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
               className={`inline-flex items-center gap-1 rounded-full p-1.5 text-[11px] font-medium md:px-2 md:py-1 ${

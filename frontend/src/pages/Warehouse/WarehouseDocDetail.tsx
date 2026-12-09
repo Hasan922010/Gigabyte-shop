@@ -101,15 +101,15 @@ export const WarehouseDocDetail: React.FC<WarehouseDocDetailProps> = ({
                 </div>
                 <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2">
                   <div>
-                    <p className="text-[10px] text-slate-400">Soni</p>
+                    <p className="text-[10px] text-slate-600">Soni</p>
                     <p className="font-mono text-xs font-semibold text-slate-900">{it.quantity}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-400">Narx ($)</p>
+                    <p className="text-[10px] text-slate-600">Narx ($)</p>
                     <p className="font-mono text-xs font-semibold text-slate-800">{formatUsd(it.price_usd)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-400">Sotuv ($)</p>
+                    <p className="text-[10px] text-slate-600">Sotuv ($)</p>
                     <p className="font-mono text-xs font-semibold text-[#1E40AF]">{formatUsd(sell)}</p>
                   </div>
                 </div>

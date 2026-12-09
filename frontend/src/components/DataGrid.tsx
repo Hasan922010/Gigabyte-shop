@@ -233,7 +233,7 @@ export function DataGrid<T>({
                   {highlightCol && (
                     <div className="shrink-0 text-right">
                       {typeof highlightCol.header === "string" && (
-                        <p className="text-[10px] font-medium text-slate-400">{highlightCol.header}</p>
+                        <p className="text-[10px] font-medium text-slate-600">{highlightCol.header}</p>
                       )}
                       <div className="font-mono text-[13px] font-bold text-[#1E40AF]">
                         {highlightCol.render(row)}
@@ -247,7 +247,7 @@ export function DataGrid<T>({
                   <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-2.5">
                     {metaCols.map((col) => (
                       <div key={col.key} className="min-w-0">
-                        <p className="truncate text-[10px] font-medium text-slate-400">
+                        <p className="truncate text-[10px] font-medium text-slate-600">
                           {typeof col.header === "string" ? col.header : ""}
                         </p>
                         <div

@@ -126,7 +126,7 @@ export const DashboardPage: React.FC = () => {
       {canViewSales && receiptsError && <QueryErrorBanner onRetry={() => refetchReceipts()} />}
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <h2 className="hidden text-base font-bold text-slate-900 md:block">Boshqaruv paneli</h2>
+          <h2 className="sr-only text-base font-bold text-slate-900 md:not-sr-only md:block">Boshqaruv paneli</h2>
           {canViewSales && (
             <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs md:flex md:items-center md:rounded md:border-slate-300 md:p-0.5 md:text-[11px]">
               {(
@@ -185,7 +185,7 @@ export const DashboardPage: React.FC = () => {
           <p className="mt-1.5 truncate font-mono text-sm font-bold text-slate-900 sm:text-base md:text-lg">
             {shopRate ? formatUzs(shopRate) : "Belgilanmagan"}
           </p>
-          <p className="mt-1 text-[10px] text-slate-400 md:text-slate-500">Tafsilot →</p>
+          <p className="mt-1 text-[10px] text-slate-600 md:text-slate-500">Tafsilot →</p>
         </button>
 
         {canViewSales && (
@@ -292,7 +292,7 @@ export const DashboardPage: React.FC = () => {
             <p className="mt-1.5 truncate font-mono text-sm font-bold text-red-700 sm:text-base md:text-lg">
               {formatUzs(totalDebtUzs)}
             </p>
-            <p className="mt-1 text-[10px] text-slate-400 md:text-slate-500">Tafsilot →</p>
+            <p className="mt-1 text-[10px] text-slate-600 md:text-slate-500">Tafsilot →</p>
           </button>
         )}
       </div>

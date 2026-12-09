@@ -93,7 +93,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({ detail, onClos
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-200/70 pt-1.5">
                     {r.slice(1, -1).map((cell, idx) => (
                       <div key={idx} className="min-w-0">
-                        <p className="truncate text-[10px] text-slate-400">
+                        <p className="truncate text-[10px] text-slate-600">
                           {detail.headers[idx + 1]}
                         </p>
                         <p

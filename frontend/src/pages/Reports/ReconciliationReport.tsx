@@ -113,7 +113,7 @@ export const ReconciliationReport: React.FC<ReconciliationReportProps> = ({
             {formatUzs(cashRegisterSummary.availUzs)}
           </p>
           <p className="font-mono text-xs text-slate-600">{formatUsd(cashRegisterSummary.availUsd)}</p>
-          <p className="mt-0.5 text-[10px] text-slate-400">Qayerdan kelganini ko&apos;rish uchun bosing</p>
+          <p className="mt-0.5 text-[10px] text-slate-600">Qayerdan kelganini ko&apos;rish uchun bosing</p>
         </button>
         <button
           type="button"
@@ -145,7 +145,7 @@ export const ReconciliationReport: React.FC<ReconciliationReportProps> = ({
           <p className="font-mono text-sm font-semibold text-red-700">
             − {formatUzs(cashFlowSummary.outUzs)}
           </p>
-          <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+          <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
         </button>
         <div className="rounded border border-slate-300 bg-white p-3">
           <p className="text-[11px] text-slate-600">Tanlangan kontragent joriy qarzi</p>

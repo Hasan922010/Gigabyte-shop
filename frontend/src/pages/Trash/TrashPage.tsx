@@ -148,11 +148,11 @@ export const TrashPage: React.FC = () => {
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
                     <div>
-                      <span className="block text-[10px] text-slate-400">O&apos;chirilgan vaqt</span>
+                      <span className="block text-[10px] text-slate-600">O&apos;chirilgan vaqt</span>
                       <span className="font-mono">{item.deleted_at ? formatDateTime(item.deleted_at) : "—"}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-400">O&apos;chirgan</span>
+                      <span className="block text-[10px] text-slate-600">O&apos;chirgan</span>
                       <span>{item.deleted_by_name || "—"}</span>
                     </div>
                   </div>

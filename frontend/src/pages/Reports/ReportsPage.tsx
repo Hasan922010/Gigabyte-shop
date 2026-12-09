@@ -523,7 +523,7 @@ export const ReportsPage: React.FC = () => {
             >
               <p className="text-[11px] text-slate-600">Jami savdo</p>
               <p className="font-mono text-base font-bold text-[#1E40AF]">{formatUzs(salesSummary.totalUzs)}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
             <button
               type="button"
@@ -544,7 +544,7 @@ export const ReportsPage: React.FC = () => {
             >
               <p className="text-[11px] text-slate-600">O&apos;rtacha chek</p>
               <p className="font-mono text-base font-bold text-slate-900">{formatUzs(salesSummary.avgCheck)}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
             <button
               type="button"
@@ -570,7 +570,7 @@ export const ReportsPage: React.FC = () => {
               <p className="font-mono text-xs font-bold text-emerald-700">
                 {formatUzs(salesSummary.cashUzs)} / {formatUsd(salesSummary.cashUsd)}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
             <button
               type="button"
@@ -602,7 +602,7 @@ export const ReportsPage: React.FC = () => {
               <p className="font-mono text-xs font-bold text-slate-900">
                 {formatUzs(salesSummary.cardUzs + salesSummary.transferUzs)} / {formatUzs(salesSummary.debtUzs)}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
           </div>
           <div className="flex justify-end">
@@ -669,7 +669,7 @@ export const ReportsPage: React.FC = () => {
               <p className="font-mono text-[11px] text-slate-600">
                 {productProfitSummary.totalTypes} xil tovar
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
 
             <button
@@ -698,7 +698,7 @@ export const ReportsPage: React.FC = () => {
               <p className="font-mono text-[11px] text-slate-600">
                 {formatUsd(productProfitSummary.totalRevenueUsd)}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
 
             <button
@@ -731,7 +731,7 @@ export const ReportsPage: React.FC = () => {
                   {formatUzs(productProfitSummary.totalCostUsd * shopRate)}
                 </p>
               )}
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
 
             <button
@@ -773,7 +773,7 @@ export const ReportsPage: React.FC = () => {
                 {shopRate > 0 ? `${formatUzs(productProfitSummary.totalProfitUsd * shopRate)} • ` : ""}
                 Marja: {productProfitSummary.marginPct.toFixed(1)}%
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
           </div>
 
@@ -973,7 +973,7 @@ export const ReportsPage: React.FC = () => {
               <p className="text-[11px] text-slate-600">Jami kirim</p>
               <p className="font-mono text-base font-bold text-emerald-700">{formatUzs(cashFlowSummary.inUzs)}</p>
               <p className="font-mono text-xs text-emerald-700">{formatUsd(cashFlowSummary.inUsd)}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
             <button
               type="button"
@@ -1000,7 +1000,7 @@ export const ReportsPage: React.FC = () => {
               <p className="text-[11px] text-slate-600">Jami chiqim</p>
               <p className="font-mono text-base font-bold text-red-700">{formatUzs(cashFlowSummary.outUzs)}</p>
               <p className="font-mono text-xs text-red-700">{formatUsd(cashFlowSummary.outUsd)}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
             <button
               type="button"
@@ -1028,7 +1028,7 @@ export const ReportsPage: React.FC = () => {
               <p className="text-[11px] text-slate-600">Sof pul oqimi</p>
               <p className="font-mono text-base font-bold text-[#1E40AF]">{formatUzs(cashFlowSummary.netUzs)}</p>
               <p className="font-mono text-xs text-[#1E40AF]">{formatUsd(cashFlowSummary.netUsd)}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">Tafsilot uchun bosing</p>
             </button>
           </div>
           <DataGrid<CashMovement>
