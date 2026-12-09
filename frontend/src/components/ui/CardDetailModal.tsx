@@ -65,11 +65,59 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({ detail, onClos
           )}
         </div>
 
+        {/* Mobile Card View */}
+        <div className="space-y-2 md:hidden">
+          {sortedRows.length === 0 ? (
+            <p className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-6 text-center text-slate-500">
+              Tafsilotlar mavjud emas
+            </p>
+          ) : (
+            sortedRows.map((r, i) => (
+              <div
+                key={i}
+                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] font-bold text-slate-900">
+                    {typeof r[0] === "number" ? r[0].toLocaleString("ru-RU") : r[0]}
+                  </span>
+                  {r.length > 1 && (
+                    <span className="shrink-0 font-mono text-xs font-bold text-[#1E40AF]">
+                      {typeof r[r.length - 1] === "number"
+                        ? (r[r.length - 1] as number).toLocaleString("ru-RU")
+                        : r[r.length - 1]}
+                    </span>
+                  )}
+                </div>
+                {r.length > 2 && (
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-200/70 pt-1.5">
+                    {r.slice(1, -1).map((cell, idx) => (
+                      <div key={idx} className="min-w-0">
+                        <p className="truncate text-[10px] text-slate-400">
+                          {detail.headers[idx + 1]}
+                        </p>
+                        <p
+                          className={`truncate text-xs font-medium text-slate-800 ${
+                            typeof cell === "number" ? "font-mono tabular-nums" : ""
+                          }`}
+                        >
+                          {typeof cell === "number" ? cell.toLocaleString("ru-RU") : cell}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
         <div
           tabIndex={0}
           role="region"
           aria-label={detail.title}
-          className="max-h-[60vh] overflow-auto rounded border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+          className="hidden max-h-[60vh] overflow-auto rounded border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1E40AF] md:block"
         >
           <table aria-label={detail.title} className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-700">

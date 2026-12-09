@@ -357,7 +357,7 @@ export const ReportsPage: React.FC = () => {
             aria-label="Boshlanish sanasi"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+            className="compact-control rounded-xl border border-slate-300 px-2 py-1.5 font-mono text-xs md:rounded md:py-1"
           />
           <span className="text-slate-500">—</span>
           <input
@@ -365,13 +365,13 @@ export const ReportsPage: React.FC = () => {
             aria-label="Tugash sanasi"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+            className="compact-control rounded-xl border border-slate-300 px-2 py-1.5 font-mono text-xs md:rounded md:py-1"
           />
         </div>
       </div>
 
       {activeReport === null && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-3">
           <button
             type="button"
             onClick={() => setActiveReport("sales")}

@@ -38,13 +38,14 @@ export const CurrencyPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-slate-900">Valyuta kurslari (USD → UZS)</h2>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <h2 className="hidden text-base font-bold text-slate-900 md:block">Valyuta kurslari (USD → UZS)</h2>
         {isAdmin && (
           <button
+            type="button"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
-            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold hover:bg-slate-50 sm:w-auto md:rounded md:py-1.5 md:font-medium"
           >
             {syncMutation.isPending ? "Yuklanmoqda..." : "CBU API dan yangilash"}
           </button>
@@ -57,9 +58,9 @@ export const CurrencyPage: React.FC = () => {
             e.preventDefault();
             if (manualRate) manualMutation.mutate(manualRate);
           }}
-          className="flex flex-wrap items-end gap-2 rounded border border-slate-300 bg-white p-3"
+          className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:flex-wrap sm:items-end md:rounded md:border-slate-300 md:p-3"
         >
-          <div>
+          <div className="w-full sm:w-auto">
             <label className="mb-1 block text-xs font-medium text-slate-700">
               Yangi do&apos;kon sotuv kursi (UZS)
             </label>
@@ -69,13 +70,13 @@ export const CurrencyPage: React.FC = () => {
               onValueChange={setManualRate}
               aria-label="Yangi do'kon sotuv kursi (UZS)"
               placeholder="12 850.00"
-              className="rounded border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF] sm:w-48 md:rounded md:py-1.5"
             />
           </div>
           <button
             type="submit"
             disabled={manualMutation.isPending}
-            className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+            className="w-full rounded-xl bg-[#1E40AF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 sm:w-auto md:rounded md:py-1.5"
           >
             Kursni o&apos;rnatish
           </button>

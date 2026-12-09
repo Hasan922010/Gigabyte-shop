@@ -183,52 +183,62 @@ export const FinancePage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded border border-slate-300 bg-white p-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 md:rounded md:border-slate-300 md:p-3">
         <h3 className="mb-2 text-sm font-bold text-slate-900">Kassa smenasi</h3>
         {openShift ? (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded bg-emerald-100 px-2 py-1 font-semibold text-emerald-800">
-              Smena #{openShift.id} ochiq ({openShift.cashier_username})
-            </span>
-            <span className="rounded bg-blue-50 px-2 py-1 font-mono font-semibold text-[#1E40AF]">
-              Kassa: {formatUzs(openShiftBalance.uzs)} / {formatUsd(openShiftBalance.usd)}
-            </span>
-            <NumericInput
-              value={closingCash}
-              onValueChange={setClosingCash}
-              placeholder="Yopish naqd summasi"
-              className="rounded border border-slate-300 px-2.5 py-1 font-mono"
-            />
-            <button
-              onClick={() => closeMutation.mutate(openShift.id)}
-              className="rounded bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700"
-            >
-              Smenani yopish
-            </button>
-            <button
-              onClick={() => setCashModal("CASH_IN")}
-              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700"
-            >
-              <ArrowDownLeft className="h-3.5 w-3.5" /> Pul kirim
-            </button>
-            <button
-              onClick={() => setCashModal("CASH_OUT")}
-              className="inline-flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1 font-semibold text-white hover:bg-blue-800"
-            >
-              <ArrowUpRight className="h-3.5 w-3.5" /> Pul chiqim
-            </button>
+          <div className="flex flex-col gap-2 text-xs md:flex-row md:flex-wrap md:items-center">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-800 md:rounded md:px-2">
+                Smena #{openShift.id} ochiq ({openShift.cashier_username})
+              </span>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 font-mono font-semibold text-[#1E40AF] md:rounded md:px-2">
+                Kassa: {formatUzs(openShiftBalance.uzs)} / {formatUsd(openShiftBalance.usd)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 md:flex md:items-center">
+              <button
+                type="button"
+                onClick={() => setCashModal("CASH_IN")}
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700 md:rounded md:py-1"
+              >
+                <ArrowDownLeft className="h-3.5 w-3.5" /> Pul kirim
+              </button>
+              <button
+                type="button"
+                onClick={() => setCashModal("CASH_OUT")}
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2 font-semibold text-white hover:bg-blue-800 md:rounded md:py-1"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" /> Pul chiqim
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <NumericInput
+                value={closingCash}
+                onValueChange={setClosingCash}
+                placeholder="Yopish naqd summasi"
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 px-2.5 py-2 font-mono md:flex-none md:rounded md:py-1"
+              />
+              <button
+                type="button"
+                onClick={() => closeMutation.mutate(openShift.id)}
+                className="shrink-0 rounded-xl bg-red-600 px-3 py-2 font-semibold text-white hover:bg-red-700 md:rounded md:py-1"
+              >
+                Smenani yopish
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs">
             <NumericInput
               value={openingCash}
               onValueChange={setOpeningCash}
               placeholder="Boshlang'ich naqd"
-              className="rounded border border-slate-300 px-2.5 py-1 font-mono"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-2.5 py-2 font-mono md:flex-none md:rounded md:py-1"
             />
             <button
+              type="button"
               onClick={() => openMutation.mutate()}
-              className="rounded bg-[#1E40AF] px-3 py-1 font-semibold text-white hover:bg-blue-800"
+              className="shrink-0 rounded-xl bg-[#1E40AF] px-3.5 py-2 font-semibold text-white hover:bg-blue-800 md:rounded md:px-3 md:py-1"
             >
               Smenani ochish
             </button>
@@ -237,7 +247,7 @@ export const FinancePage: React.FC = () => {
       </div>
 
       {activeSection === null && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-4">
           <button
             type="button"
             onClick={() => setActiveSection("customers")}

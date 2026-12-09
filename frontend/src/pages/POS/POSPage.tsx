@@ -326,11 +326,11 @@ export const POSPage: React.FC = () => {
       )}
       {/* POS Top Mode Switcher: Sale vs Receipts/Returns */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
+        <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 text-xs md:inline-flex md:w-auto md:rounded-lg md:border-slate-300 md:p-0.5">
           <button
             type="button"
             onClick={() => setPosMode("sale")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-semibold transition-colors md:rounded-md md:py-1.5 ${
               posMode === "sale" ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
@@ -339,13 +339,13 @@ export const POSPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setPosMode("receipts")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-semibold transition-colors md:rounded-md md:py-1.5 ${
               posMode === "receipts"
                 ? "bg-[#1E40AF] text-white"
                 : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            <Receipt className="h-3.5 w-3.5" /> Savdo cheklari ({receipts.length})
+            <Receipt className="h-3.5 w-3.5" /> Cheklar ({receipts.length})
           </button>
         </div>
       </div>
@@ -383,12 +383,12 @@ export const POSPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 pb-14 lg:grid-cols-12 lg:pb-0">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 pb-16 lg:grid-cols-12 lg:pb-0">
       {/* Left: Search & Product Picker */}
       <div
         className={`${
           mobilePane === "catalog" ? "flex" : "hidden lg:flex"
-        } min-h-0 flex-col gap-2 overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-7`}
+        } min-h-0 flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 md:rounded md:border-slate-300 md:p-3 lg:col-span-7`}
       >
         <div className="flex shrink-0 items-center gap-2">
           <input
@@ -413,26 +413,28 @@ export const POSPage: React.FC = () => {
               }
             }}
             aria-label="Shtrix-kod, artikul yoki tovar nomi bo'yicha qidirish"
-            placeholder="[F2] Shtrix-kod (Enter), artikul yoki tovar nomi..."
-            className="w-full rounded border border-slate-300 px-3 py-2 text-xs focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            placeholder="Tovar nomi, artikul yoki shtrix-kod..."
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF] md:rounded"
           />
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="flex shrink-0 items-center gap-1 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            aria-label="Shtrix-kod skaneri"
+            className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 md:rounded"
           >
-            <Camera className="h-4 w-4" /> Skaner
+            <Camera className="h-4 w-4" />
+            <span className="hidden sm:inline">Skaner</span>
           </button>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
           <button
             type="button"
             onClick={() => setSelectedCategory("all")}
-            className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:rounded md:px-2.5 md:py-1 ${
               selectedCategory === "all"
                 ? "bg-[#1E40AF] text-white"
-                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:border-slate-300 md:bg-white"
             }`}
           >
             Barchasi
@@ -442,10 +444,10 @@ export const POSPage: React.FC = () => {
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:rounded md:px-2.5 md:py-1 ${
                 selectedCategory === cat.id
                   ? "bg-[#1E40AF] text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:border-slate-300 md:bg-white"
               }`}
             >
               {cat.name}
@@ -455,10 +457,10 @@ export const POSPage: React.FC = () => {
             type="button"
             aria-pressed={inStockOnly}
             onClick={() => setInStockOnly((v) => !v)}
-            className={`ml-auto rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`ml-auto shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:rounded md:px-2.5 md:py-1 ${
               inStockOnly
                 ? "bg-emerald-600 text-white"
-                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:border-slate-300 md:bg-white"
             }`}
           >
             Faqat borlar
@@ -483,27 +485,31 @@ export const POSPage: React.FC = () => {
           ) : (
             filteredProducts.map((p) => {
             const qty = stockByProductId[p.id] ?? 0;
+            const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
             return (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => openProductPicker(p)}
-                className={`flex flex-col justify-between rounded border p-2.5 text-left transition-colors ${
-                  qty > 0
-                    ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-blue-50/40"
-                    : "border-slate-200 bg-slate-50 opacity-60 hover:border-slate-300"
+                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-all active:scale-[0.99] md:rounded md:p-2.5 ${
+                  inCartQty > 0
+                    ? "border-[#1E40AF] bg-blue-50/40"
+                    : qty > 0
+                      ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-blue-50/40"
+                      : "border-slate-200 bg-slate-50 opacity-60 hover:border-slate-300"
                 }`}
               >
                 {/* Mobile phone view (< 768px): ONLY product name, selling price, stock */}
                 <div className="flex w-full items-center justify-between gap-2 md:hidden">
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-xs font-semibold text-slate-900">{p.name}</p>
-                    <p className="mt-1 font-mono text-xs font-bold text-[#1E40AF]">
+                    <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">{p.name}</p>
+                    <p className="mt-1 font-mono text-[13px] font-bold text-[#1E40AF]">
                       {formatUzs(unitPriceUzs(p))}
                     </p>
                   </div>
-                  <div className="shrink-0">
-                    <Badge tone={qty > 0 ? "success" : "danger"}>Qoldiq: {qty}</Badge>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge tone={qty > 0 ? "success" : "danger"}>{qty} dona</Badge>
+                    {inCartQty > 0 && <Badge tone="info">Savat: {inCartQty}</Badge>}
                   </div>
                 </div>
 
@@ -548,11 +554,11 @@ export const POSPage: React.FC = () => {
         ref={cartRef}
         className={`${
           mobilePane === "cart" ? "flex" : "hidden lg:flex"
-        } min-h-0 flex-col overflow-hidden rounded border border-slate-300 bg-white p-3 lg:col-span-5`}
+        } min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 md:rounded md:border-slate-300 lg:col-span-5`}
       >
         <div className="mb-2 flex shrink-0 items-center justify-between border-b border-slate-200 pb-2">
           <h3 className="text-sm font-bold text-slate-900">Savat ({cart.length})</h3>
-          <span className="text-[11px] text-slate-500">F2: Qidiruv | F4: Chegirma | F9: To&apos;lov</span>
+          <span className="hidden text-[11px] text-slate-500 md:inline">F2: Qidiruv | F4: Chegirma | F9: To&apos;lov</span>
         </div>
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
@@ -563,11 +569,21 @@ export const POSPage: React.FC = () => {
             cart.map((item) => (
               <div
                 key={item.product.id}
-                className="flex items-center justify-between gap-2 rounded border border-slate-200 p-2 text-xs"
+                className="flex flex-col gap-2 rounded-xl border border-slate-200 p-2.5 text-xs sm:flex-row sm:items-center sm:justify-between md:rounded md:p-2"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-slate-900">{item.product.name}</p>
-                  <div className="mt-1 flex items-center gap-1.5">
+                <div className="flex items-start justify-between gap-2 sm:min-w-0 sm:flex-1 sm:flex-col">
+                  <p className="font-semibold text-slate-900 sm:w-full sm:truncate">{item.product.name}</p>
+                  <button
+                    type="button"
+                    aria-label={`${item.product.name} ni savatdan olib tashlash`}
+                    onClick={() =>
+                      setCart((prev) => prev.filter((c) => c.product.id !== item.product.id))
+                    }
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 sm:hidden"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                  <div className="mt-1 hidden items-center gap-1.5 sm:flex">
                     <NumericInput
                       allowDecimal={false}
                       aria-label={`${item.product.name} kelishilgan narxi`}
@@ -588,7 +604,61 @@ export const POSPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1">
+                {/* Mobile Cart Controls Row */}
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 sm:hidden">
+                  <NumericInput
+                    allowDecimal={false}
+                    aria-label={`${item.product.name} kelishilgan narxi`}
+                    value={item.customPriceUzs ?? String(unitPriceUzs(item.product))}
+                    onValueChange={(val) =>
+                      setCart((prev) =>
+                        prev.map((c) =>
+                          c.product.id === item.product.id ? { ...c, customPriceUzs: val } : c
+                        )
+                      )
+                    }
+                    className="compact-control h-9 w-28 rounded-xl border border-slate-300 px-2 text-right font-mono text-xs font-semibold"
+                  />
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Kamaytirish"
+                      onClick={() =>
+                        setCart((prev) =>
+                          prev.map((c) =>
+                            c.product.id === item.product.id
+                              ? { ...c, quantity: Math.max(1, c.quantity - 1) }
+                              : c
+                          )
+                        )
+                      }
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 active:scale-95"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="w-8 text-center font-mono text-xs font-bold">{item.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label="Oshirish"
+                      onClick={() =>
+                        setCart((prev) =>
+                          prev.map((c) =>
+                            c.product.id === item.product.id ? { ...c, quantity: c.quantity + 1 } : c
+                          )
+                        )
+                      }
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 active:scale-95"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-[#1E40AF]">
+                    {formatUzs(effectiveItemPrice(item) * item.quantity)}
+                  </span>
+                </div>
+
+                {/* Desktop Cart Controls */}
+                <div className="hidden items-center gap-1 sm:flex">
                   <NumericInput
                     allowDecimal={false}
                     value={item.quantity}
@@ -603,6 +673,8 @@ export const POSPage: React.FC = () => {
                     className="w-16 rounded border border-slate-300 px-1.5 py-1 text-center font-mono text-xs"
                   />
                   <button
+                    type="button"
+                    aria-label={`${item.product.name} ni savatdan olib tashlash`}
                     onClick={() =>
                       setCart((prev) => prev.filter((c) => c.product.id !== item.product.id))
                     }
@@ -618,13 +690,15 @@ export const POSPage: React.FC = () => {
 
         <div className="mt-3 shrink-0 space-y-2 border-t border-slate-200 pt-3">
           <div className="flex items-center justify-between text-xs">
-            <label htmlFor="pos-discount-uzs">Chegirma (UZS) [F4]:</label>
+            <label htmlFor="pos-discount-uzs">
+              Chegirma (UZS) <span className="hidden md:inline">[F4]</span>:
+            </label>
             <NumericInput
               id="pos-discount-uzs"
               ref={discountRef}
               value={discountUzs}
               onValueChange={setDiscountUzs}
-              className="w-32 rounded border border-slate-300 px-2 py-1 text-right font-mono text-xs"
+              className="compact-control w-32 rounded-xl border border-slate-300 px-2.5 py-1.5 text-right font-mono text-xs md:rounded md:px-2 md:py-1"
             />
           </div>
           <div className="flex items-center justify-between text-sm font-bold text-slate-900">
@@ -632,11 +706,12 @@ export const POSPage: React.FC = () => {
             <span className="font-mono text-[#1E40AF]">{formatUzs(netTotalUzs)}</span>
           </div>
           <button
+            type="button"
             onClick={openPaymentModal}
             disabled={cart.length === 0}
-            className="w-full rounded bg-[#1E40AF] py-2.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+            className="w-full rounded-xl bg-[#1E40AF] py-3 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50 md:rounded md:py-2.5"
           >
-            [F9] To&apos;lovga o&apos;tish
+            <span className="hidden md:inline">[F9] </span>To&apos;lovga o&apos;tish
           </button>
 
           {lastReceipt && (
@@ -803,8 +878,8 @@ export const POSPage: React.FC = () => {
 
       {paymentOpen && (
         <Modal title={`Aralash to'lov — ${formatUzs(netTotalUzs)}`} onClose={() => setPaymentOpen(false)}>
-            <div className="space-y-2 text-xs">
-              <div className="flex flex-wrap gap-1.5 pb-1">
+            <div className="space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-1.5 pb-1 sm:flex sm:flex-wrap">
                 {(
                   [
                     ["To'liq Naqd", "cash"],
@@ -824,7 +899,7 @@ export const POSPage: React.FC = () => {
                       setTransferUzs(mode === "transfer" ? val : "0");
                       setDebtUzs(mode === "debt" ? val : "0");
                     }}
-                    className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#1E40AF] hover:bg-blue-50 hover:text-[#1E40AF]"
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:border-[#1E40AF] hover:bg-blue-50 hover:text-[#1E40AF] md:rounded md:px-2 md:py-1"
                   >
                     {label}
                   </button>
@@ -835,7 +910,7 @@ export const POSPage: React.FC = () => {
                 <NumericInput
                   value={cashUzs}
                   onValueChange={setCashUzs}
-                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                  className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -843,7 +918,7 @@ export const POSPage: React.FC = () => {
                 <NumericInput
                   value={cashUsd}
                   onValueChange={setCashUsd}
-                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                  className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -851,7 +926,7 @@ export const POSPage: React.FC = () => {
                 <NumericInput
                   value={cardUzs}
                   onValueChange={setCardUzs}
-                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                  className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -859,7 +934,7 @@ export const POSPage: React.FC = () => {
                 <NumericInput
                   value={transferUzs}
                   onValueChange={setTransferUzs}
-                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                  className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -867,13 +942,13 @@ export const POSPage: React.FC = () => {
                 <NumericInput
                   value={debtUzs}
                   onValueChange={setDebtUzs}
-                  className="w-40 rounded border border-slate-300 px-2 py-1 text-right font-mono"
+                  className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                 <label>Mijoz (Nasiya uchun):</label>
                 <ReferenceSelect
-                  className="w-48"
+                  className="w-full sm:w-48"
                   value={customerId}
                   onChange={setCustomerId}
                   placeholder="Tanlanmagan"
@@ -918,18 +993,19 @@ export const POSPage: React.FC = () => {
       </div>
 
       {/* Mobile Sticky POS Quick-Action Bar */}
-      <div className="fixed inset-x-0 bottom-14 z-30 flex items-center gap-2 border-t border-slate-300 bg-white px-3 py-2 shadow-md print:hidden lg:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur-sm print:hidden lg:hidden">
         <button
           type="button"
           onClick={() => setScannerOpen(true)}
-          className="flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
+          aria-label="Shtrix-kod skaneri"
+          className="flex h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 active:scale-95"
         >
-          <Camera className="h-4 w-4" /> Skaner
+          <Camera className="h-4 w-4" />
         </button>
         <button
           type="button"
-          onClick={() => setMobilePane("cart")}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+          onClick={() => setMobilePane(mobilePane === "cart" ? "catalog" : "cart")}
+          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 active:scale-95"
         >
           <ShoppingCart className="h-4 w-4" /> Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
         </button>
@@ -937,7 +1013,7 @@ export const POSPage: React.FC = () => {
           type="button"
           onClick={openPaymentModal}
           disabled={cart.length === 0}
-          className="rounded bg-[#1E40AF] px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+          className="h-10 shrink-0 rounded-xl bg-[#1E40AF] px-4 text-xs font-bold text-white shadow-xs active:scale-95 hover:bg-blue-800 disabled:opacity-50"
         >
           To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
         </button>

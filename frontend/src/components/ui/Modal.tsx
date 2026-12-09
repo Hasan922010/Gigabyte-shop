@@ -65,25 +65,28 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
       aria-labelledby={titleId}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px] print:hidden"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-[1px] print:hidden md:items-center md:p-4"
     >
       <div
         ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} overflow-hidden rounded-md border border-slate-300 bg-white shadow-xl`}
+        className={`animate-sheet-up md:animate-none flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-2xl md:max-h-[90vh] ${maxWidthClass} md:rounded-md md:border md:border-slate-300 md:shadow-xl`}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-          <h3 id={titleId} className="text-sm font-bold text-slate-900">{title}</h3>
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 md:hidden" />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 md:bg-slate-50 md:py-2.5">
+          <h3 id={titleId} className="min-w-0 truncate text-sm font-bold text-slate-900">{title}</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Oynani yopish"
-            className="rounded p-1 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E40AF] md:h-7 md:w-7 md:rounded md:bg-transparent"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-4">
+          {children}
+        </div>
       </div>
     </div>
   );

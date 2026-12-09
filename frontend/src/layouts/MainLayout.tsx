@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
   DollarSign,
+  Download,
   Handshake,
   LayoutDashboard,
   LogOut,
@@ -52,10 +53,16 @@ const ADMIN_NAV_ITEM: NavItem = {
   icon: <Users className="h-4 w-4" />,
 };
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useStoreSocket();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const user = useAppStore((s) => s.user);
   const logout = useAppStore((s) => s.logout);
@@ -101,6 +108,32 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       setActiveWarehouseId(def.id);
     }
   }, [activeWarehouseId, warehouses, setActiveWarehouseId]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const primaryMobileNav = navItems.slice(0, 4);
+  const isMoreTabActive = !primaryMobileNav.some((i) => i.key === activeTabId);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#F4F5F7] md:flex-row">
@@ -157,19 +190,26 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top App Bar (Mobile native header + Desktop 1C Tabs Bar) */}
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-300 bg-white px-3 print:hidden md:h-11 md:px-2">
-          {/* Mobile App Title */}
-          <div className="flex min-w-0 items-center gap-2 md:hidden">
+        <header className="flex min-h-[3.25rem] shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-3 pt-[env(safe-area-inset-top)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-sm print:hidden md:h-11 md:min-h-0 md:border-slate-300 md:bg-white md:px-2 md:pt-0 md:shadow-none">
+          {/* Mobile App Title + Live Rate */}
+          <div className="flex min-w-0 items-center gap-2 py-1.5 md:hidden">
             {logoDataUrl ? (
-              <img src={logoDataUrl} alt="Logo" className="h-7 w-7 shrink-0 rounded-lg object-contain" />
+              <img src={logoDataUrl} alt="Logo" className="h-8 w-8 shrink-0 rounded-xl object-contain" />
             ) : (
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1E40AF] text-xs font-bold text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#1E40AF] text-xs font-bold text-white shadow-xs">
                 {(appTitle || "G")[0]}
               </span>
             )}
-            <span className="truncate text-sm font-bold text-slate-900">
-              {openTabs.find((t) => t.id === activeTabId)?.title ?? (appTitle || "Gigabayte")}
-            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold text-slate-900">
+                {openTabs.find((t) => t.id === activeTabId)?.title ?? (appTitle || "Gigabayte")}
+              </p>
+              {shopRate > 0 && (
+                <p className="truncate font-mono text-[10px] font-semibold text-[#1E40AF]">
+                  $1 = {formatUzs(shopRate)}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Desktop 1C Tabs */}
@@ -213,7 +253,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               aria-label="Aktiv ombor"
               value={activeWarehouseId ?? ""}
               onChange={(e) => setActiveWarehouseId(Number(e.target.value))}
-              className="max-w-[115px] truncate rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs md:max-w-none md:rounded"
+              className="compact-control max-w-[118px] truncate rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-800 md:max-w-none md:rounded md:border-slate-300 md:bg-white md:py-1"
             >
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -227,7 +267,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             <span
               title={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
               aria-label={wsConnected ? "Real-time ulangan" : "Real-time uzilgan"}
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${
+              className={`inline-flex items-center gap-1 rounded-full p-1.5 text-[11px] font-medium md:px-2 md:py-1 ${
                 wsConnected ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
               }`}
             >
@@ -237,8 +277,9 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Mobil profil"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1E40AF] text-xs font-bold text-white md:hidden"
+              aria-label="Mobil menyu va profil"
+              aria-expanded={mobileMenuOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1E40AF] text-xs font-bold text-white shadow-xs active:scale-95 md:hidden"
             >
               {(user?.first_name || user?.username || "U")[0].toUpperCase()}
             </button>
@@ -246,63 +287,75 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
         </header>
 
         {/* Active Page Body */}
-        <main id="main-content" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3 pb-24 md:pb-3">{children}</main>
+        <main
+          id="main-content"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2.5 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:p-3 md:pb-3"
+        >
+          {children}
+        </main>
 
         {/* Mobile App Bottom Tab Bar */}
         <nav
           aria-label="Mobil menyu"
-          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur-sm print:hidden md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 px-1.5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pt-1 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-md print:hidden md:hidden"
         >
-          {navItems.slice(0, 4).map((item) => {
+          {primaryMobileNav.map((item) => {
             const active = activeTabId === item.key;
             return (
               <button
                 key={item.key}
+                type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => {
                   setMobileMenuOpen(false);
                   openTab(item.key, item.label);
                 }}
                 className={`flex min-h-[48px] flex-1 flex-col items-center justify-center rounded-xl py-1 text-[10px] transition-transform active:scale-95 ${
-                  active ? "font-bold text-[#1E40AF]" : "text-slate-600"
+                  active ? "font-bold text-[#1E40AF]" : "font-medium text-slate-500"
                 }`}
               >
                 <span
-                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                    active ? "bg-blue-50 text-[#1E40AF]" : ""
+                  className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                    active ? "bg-blue-100/80 text-[#1E40AF]" : ""
                   }`}
                 >
                   {item.icon}
                 </span>
-                <span className="mt-0.5 truncate">{item.label.split(" ")[0]}</span>
+                <span className="mt-0.5 max-w-full truncate px-0.5">{item.label.split(" ")[0]}</span>
               </button>
             );
           })}
           <button
+            type="button"
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((v) => !v)}
             className={`flex min-h-[48px] flex-1 flex-col items-center justify-center rounded-xl py-1 text-[10px] transition-transform active:scale-95 ${
-              mobileMenuOpen ? "font-bold text-[#1E40AF]" : "text-slate-600"
+              mobileMenuOpen || isMoreTabActive ? "font-bold text-[#1E40AF]" : "font-medium text-slate-500"
             }`}
           >
             <span
-              className={`flex h-7 w-11 items-center justify-center rounded-full ${
-                mobileMenuOpen ? "bg-blue-50 text-[#1E40AF]" : ""
+              className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                mobileMenuOpen || isMoreTabActive ? "bg-blue-100/80 text-[#1E40AF]" : ""
               }`}
             >
               <Menu className="h-4 w-4" />
             </span>
-            <span className="mt-0.5">Profil</span>
+            <span className="mt-0.5">Menyu</span>
           </button>
         </nav>
 
         {/* Mobile App Profile & Launcher Sheet */}
         {mobileMenuOpen && (
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ilova menyusi"
             onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-[1px] md:hidden"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl border-t border-slate-200 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2.5 shadow-2xl"
+              className="animate-sheet-up max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl border-t border-slate-200 bg-white px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2.5 shadow-2xl"
             >
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300" />
               <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -390,11 +443,24 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                       >
                         {item.icon}
                       </span>
-                      <span className="line-clamp-1">{item.label.split(" ")[0]}</span>
+                      <span className="line-clamp-2 leading-tight">{item.label}</span>
                     </button>
                   );
                 })}
               </div>
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await installPrompt.prompt();
+                    await installPrompt.userChoice;
+                    setInstallPrompt(null);
+                  }}
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1E40AF] py-2.5 text-xs font-bold text-white shadow-xs active:scale-[0.99]"
+                >
+                  <Download className="h-4 w-4" /> Ilovani telefonga o&apos;rnatish
+                </button>
+              )}
               <button
                 onClick={logout}
                 className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-700 active:scale-[0.99]"

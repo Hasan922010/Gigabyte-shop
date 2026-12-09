@@ -113,11 +113,12 @@ export const UsersPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-slate-900">Xodimlar boshqaruvi (Admin)</h2>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <h2 className="hidden text-base font-bold text-slate-900 md:block">Xodimlar boshqaruvi (Admin)</h2>
         <button
+          type="button"
           onClick={openCreate}
-          className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+          className="flex w-full items-center justify-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 sm:w-auto md:rounded md:py-1.5"
         >
           <Plus className="h-3.5 w-3.5" /> Yangi xodim
         </button>
@@ -188,7 +189,7 @@ export const UsersPage: React.FC = () => {
             }}
             className="space-y-3"
           >
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 sm:gap-2">
               <div>
                 <label className="mb-1 block font-medium">Login *</label>
                 <input

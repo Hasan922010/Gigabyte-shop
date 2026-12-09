@@ -11,7 +11,7 @@ export const ToastContainer: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed right-3 top-14 z-[60] flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 print:hidden"
+      className="fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-[60] flex flex-col gap-2 print:hidden md:inset-x-auto md:right-3 md:top-14 md:w-80"
     >
       {toasts.map((t) => {
         const styles =
@@ -27,7 +27,7 @@ export const ToastContainer: React.FC = () => {
           <div
             key={t.id}
             role="status"
-            className={`flex items-start gap-2 rounded border px-3 py-2 text-xs shadow-md ${styles}`}
+            className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs shadow-lg md:rounded md:px-3 md:py-2 md:shadow-md ${styles}`}
           >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="flex-1 font-medium">{t.message}</span>

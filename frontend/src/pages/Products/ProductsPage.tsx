@@ -439,15 +439,19 @@ export const ProductsPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Tovarlar bo'limlari" className="flex items-center gap-2">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div
+          role="tablist"
+          aria-label="Tovarlar bo'limlari"
+          className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 md:flex md:w-auto md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={tab === "products"}
             onClick={() => setTab("products")}
-            className={`rounded px-3 py-1.5 text-xs font-semibold ${
-              tab === "products" ? "bg-[#1E40AF] text-white" : "border border-slate-300 bg-white"
+            className={`rounded-lg px-3 py-2 text-xs font-semibold md:rounded md:py-1.5 ${
+              tab === "products" ? "bg-[#1E40AF] text-white" : "text-slate-700 md:border md:border-slate-300 md:bg-white"
             }`}
           >
             Tovarlar
@@ -457,15 +461,15 @@ export const ProductsPage: React.FC = () => {
             role="tab"
             aria-selected={tab === "categories"}
             onClick={() => setTab("categories")}
-            className={`rounded px-3 py-1.5 text-xs font-semibold ${
-              tab === "categories" ? "bg-[#1E40AF] text-white" : "border border-slate-300 bg-white"
+            className={`rounded-lg px-3 py-2 text-xs font-semibold md:rounded md:py-1.5 ${
+              tab === "categories" ? "bg-[#1E40AF] text-white" : "text-slate-700 md:border md:border-slate-300 md:bg-white"
             }`}
           >
             Kategoriyalar
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
           {tab === "products" && (
             <input
               type="search"
@@ -473,8 +477,51 @@ export const ProductsPage: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nomi, artikul yoki shtrix-kod..."
-              className="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-xs sm:w-64"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs md:w-64 md:rounded md:py-1.5"
             />
+          )}
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:gap-2 md:overflow-visible md:pb-0">
+          {canManage && tab === "products" && (
+            <button
+              type="button"
+              onClick={openCreateProduct}
+              className="flex shrink-0 items-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 md:order-last md:rounded md:py-1.5"
+            >
+              <Plus className="h-3.5 w-3.5" /> Yangi tovar
+            </button>
+          )}
+          {canManage && tab === "categories" && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCat(null);
+                setCatName("");
+                setCatModal(true);
+              }}
+              className="flex w-full shrink-0 items-center justify-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 md:w-auto md:rounded md:py-1.5"
+            >
+              <Plus className="h-3.5 w-3.5" /> Yangi kategoriya
+            </button>
+          )}
+          {tab === "products" && selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setQrProducts(products.filter((p) => selectedIds.includes(p.id)))
+              }
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-blue-600 bg-blue-50 px-2.5 py-2 text-xs font-semibold text-[#1E40AF] hover:bg-blue-100 md:rounded md:py-1.5"
+            >
+              <QrCode className="h-3.5 w-3.5" /> QR-kod ({selectedIds.length})
+            </button>
+          )}
+          {isAdmin && tab === "products" && products.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMarkupModal(true)}
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 md:rounded md:py-1.5"
+            >
+              <Percent className="h-3.5 w-3.5" /> Ustama (%)
+            </button>
           )}
           {tab === "products" && products.length > 0 && (
             <button
@@ -496,7 +543,7 @@ export const ProductsPage: React.FC = () => {
                   ])
                 )
               }
-              className="flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 md:rounded md:py-1.5"
             >
               <Download className="h-3.5 w-3.5" /> XLSX eksport
             </button>
@@ -512,7 +559,7 @@ export const ProductsPage: React.FC = () => {
                     [["ASUS ROG Mouse", "SKU-1001", "478000000001", "Aksessuarlar", 25, 35, "", 12, "Yo'q"]]
                   )
                 }
-                className="flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 md:rounded md:py-1.5"
               >
                 <Download className="h-3.5 w-3.5" /> Namuna XLSX
               </button>
@@ -529,51 +576,13 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 disabled={importing}
                 onClick={() => importInputRef.current?.click()}
-                className="flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60 md:rounded md:py-1.5"
               >
                 <Upload className="h-3.5 w-3.5" /> {importing ? "Import..." : "XLSX import"}
               </button>
             </>
           )}
-          {tab === "products" && selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                setQrProducts(products.filter((p) => selectedIds.includes(p.id)))
-              }
-              className="flex items-center gap-1 rounded border border-blue-600 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-blue-100"
-            >
-              <QrCode className="h-3.5 w-3.5" /> QR-kod ({selectedIds.length})
-            </button>
-          )}
-          {isAdmin && tab === "products" && products.length > 0 && (
-            <button
-              onClick={() => setMarkupModal(true)}
-              className="flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-            >
-              <Percent className="h-3.5 w-3.5" /> Ustama (%)
-            </button>
-          )}
-          {canManage && tab === "products" && (
-            <button
-              onClick={openCreateProduct}
-              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-            >
-              <Plus className="h-3.5 w-3.5" /> Yangi tovar
-            </button>
-          )}
-          {canManage && tab === "categories" && (
-            <button
-              onClick={() => {
-                setEditingCat(null);
-                setCatName("");
-                setCatModal(true);
-              }}
-              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-            >
-              <Plus className="h-3.5 w-3.5" /> Yangi kategoriya
-            </button>
-          )}
+          </div>
         </div>
       </div>
 

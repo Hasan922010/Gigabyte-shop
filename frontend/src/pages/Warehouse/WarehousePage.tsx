@@ -194,34 +194,41 @@ export const WarehousePage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div
+          className={`grid w-full gap-1 rounded-xl border border-slate-200 bg-white p-1 md:flex md:w-auto md:gap-2 md:rounded-none md:border-0 md:bg-transparent md:p-0 ${
+            isAdmin ? "grid-cols-3" : "grid-cols-2"
+          }`}
+        >
           <button
+            type="button"
             onClick={() => setView("stock")}
-            className={`rounded px-3 py-1.5 text-xs font-semibold ${
-              view === "stock" ? "bg-[#1E40AF] text-white" : "border border-slate-300 bg-white text-slate-700"
+            className={`rounded-lg px-2 py-2 text-xs font-semibold md:rounded md:px-3 md:py-1.5 ${
+              view === "stock" ? "bg-[#1E40AF] text-white" : "text-slate-700 md:border md:border-slate-300 md:bg-white"
             }`}
           >
-            Joriy qoldiqlar
+            Qoldiqlar
           </button>
           <button
+            type="button"
             onClick={() => {
               setView("docs");
               setSelectedDocType(null);
               setDocCreating(false);
               setDetailDoc(null);
             }}
-            className={`rounded px-3 py-1.5 text-xs font-semibold ${
-              view === "docs" ? "bg-[#1E40AF] text-white" : "border border-slate-300 bg-white text-slate-700"
+            className={`rounded-lg px-2 py-2 text-xs font-semibold md:rounded md:px-3 md:py-1.5 ${
+              view === "docs" ? "bg-[#1E40AF] text-white" : "text-slate-700 md:border md:border-slate-300 md:bg-white"
             }`}
           >
-            Ombor hujjatlari
+            Hujjatlar
           </button>
           {isAdmin && (
             <button
+              type="button"
               onClick={() => setView("warehouses")}
-              className={`rounded px-3 py-1.5 text-xs font-semibold ${
-                view === "warehouses" ? "bg-[#1E40AF] text-white" : "border border-slate-300 bg-white text-slate-700"
+              className={`rounded-lg px-2 py-2 text-xs font-semibold md:rounded md:px-3 md:py-1.5 ${
+                view === "warehouses" ? "bg-[#1E40AF] text-white" : "text-slate-700 md:border md:border-slate-300 md:bg-white"
               }`}
             >
               Omborlar
@@ -236,26 +243,28 @@ export const WarehousePage: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Qoldiqdan qidirish..."
-              className="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-xs sm:w-64"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs md:w-64 md:rounded md:py-1.5"
             />
           )}
           {view === "docs" && canManageDocs && !docCreating && !detailDoc && (
             <button
+              type="button"
               onClick={() => setDocCreating(true)}
-              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+              className="flex w-full items-center justify-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 md:w-auto md:rounded md:py-1.5"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi hujjat
             </button>
           )}
           {view === "warehouses" && isAdmin && (
             <button
+              type="button"
               onClick={() => {
                 setEditingWh(null);
                 setWhName("");
                 setWhDefault(false);
                 setWhModal(true);
               }}
-              className="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+              className="flex w-full items-center justify-center gap-1 rounded-xl bg-[#1E40AF] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 md:w-auto md:rounded md:py-1.5"
             >
               <Plus className="h-3.5 w-3.5" /> Yangi ombor
             </button>
@@ -265,35 +274,35 @@ export const WarehousePage: React.FC = () => {
 
       {view === "stock" && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <div className="rounded border border-slate-300 bg-white p-3">
-              <p className="text-[11px] font-medium uppercase text-slate-600">Jami qoldiq</p>
-              <p className="mt-1 font-mono text-base font-bold text-slate-900">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 md:rounded md:border-slate-300">
+              <p className="text-[10px] font-semibold uppercase text-slate-500 md:text-[11px] md:text-slate-600">Jami qoldiq</p>
+              <p className="mt-1 font-mono text-sm font-bold text-slate-900 md:text-base">
                 {stockValuation.totalUnits} dona
               </p>
             </div>
-            <div className="rounded border border-slate-300 bg-white p-3">
-              <p className="text-[11px] font-medium uppercase text-slate-600">
-                Tannarx bo&apos;yicha summa
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 md:rounded md:border-slate-300">
+              <p className="truncate text-[10px] font-semibold uppercase text-slate-500 md:text-[11px] md:text-slate-600">
+                Tannarx summasi
               </p>
-              <p className="mt-1 font-mono text-base font-bold text-slate-900">
+              <p className="mt-1 truncate font-mono text-sm font-bold text-slate-900 md:text-base">
                 {formatUsd(stockValuation.totalCostUsd)}
               </p>
               {shopRate > 0 && (
-                <p className="font-mono text-[11px] text-slate-600">
+                <p className="truncate font-mono text-[10px] text-slate-500 md:text-[11px] md:text-slate-600">
                   {formatUzs(stockValuation.totalCostUzs)}
                 </p>
               )}
             </div>
-            <div className="rounded border border-slate-300 bg-white p-3">
-              <p className="text-[11px] font-medium uppercase text-slate-600">
+            <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-3 sm:col-span-1 md:rounded md:border-slate-300">
+              <p className="text-[10px] font-semibold uppercase text-slate-500 md:text-[11px] md:text-slate-600">
                 Sotuv narxi bo&apos;yicha summa
               </p>
-              <p className="mt-1 font-mono text-base font-bold text-[#1E40AF]">
+              <p className="mt-1 font-mono text-sm font-bold text-[#1E40AF] md:text-base">
                 {formatUsd(stockValuation.totalSellUsd)}
               </p>
               {shopRate > 0 && (
-                <p className="font-mono text-[11px] text-slate-600">
+                <p className="font-mono text-[10px] text-slate-500 md:text-[11px] md:text-slate-600">
                   {formatUzs(stockValuation.totalSellUzs)}
                 </p>
               )}
@@ -341,7 +350,7 @@ export const WarehousePage: React.FC = () => {
       )}
 
       {view === "docs" && !selectedDocType && !docCreating && !detailDoc && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-3">
           {DOC_TYPE_CARDS.map((card) => {
             const count = documents.filter((d) => d.doc_type === card.type).length;
             return (
@@ -349,20 +358,22 @@ export const WarehousePage: React.FC = () => {
                 key={card.type}
                 type="button"
                 onClick={() => setSelectedDocType(card.type)}
-                className={`group flex flex-col items-start rounded-md border border-slate-300 border-t-2 ${card.accentClass} bg-white p-4 text-left shadow-xs transition-all hover:border-[#1E40AF] hover:shadow-md`}
+                className={`group flex flex-col items-start rounded-2xl border border-slate-200 border-t-2 ${card.accentClass} bg-white p-3.5 text-left shadow-xs transition-all active:scale-[0.99] hover:border-[#1E40AF] hover:shadow-md md:rounded-md md:border-slate-300 md:p-4`}
               >
                 <div className="flex w-full items-center justify-between">
-                  <span className="rounded bg-slate-100 p-2 transition-colors group-hover:bg-blue-50">
+                  <span className="rounded-xl bg-slate-100 p-2 transition-colors group-hover:bg-blue-50 md:rounded">
                     {card.icon}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 md:px-2.5">
                     {count} ta
                   </span>
                 </div>
-                <h3 className="mt-3 text-sm font-bold text-slate-900 group-hover:text-[#1E40AF]">
+                <h3 className="mt-2.5 text-xs font-bold text-slate-900 group-hover:text-[#1E40AF] md:mt-3 md:text-sm">
                   {card.label}
                 </h3>
-                <p className="mt-1 text-xs text-slate-600">{card.description}</p>
+                <p className="mt-1 line-clamp-2 text-[11px] text-slate-500 md:text-xs md:text-slate-600">
+                  {card.description}
+                </p>
               </button>
             );
           })}

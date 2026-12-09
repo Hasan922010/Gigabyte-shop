@@ -86,7 +86,45 @@ export const WarehouseDocDetail: React.FC<WarehouseDocDetailProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded border border-slate-200">
+        {/* Mobile Item Cards */}
+        <div className="space-y-2 md:hidden">
+          {doc.items.map((it, i) => {
+            const p = productMap.get(it.product);
+            const sell = it.selling_price_usd ?? p?.selling_price_usd ?? "0.00";
+            return (
+              <div key={it.id ?? i} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[13px] font-bold text-slate-900">{it.product_name ?? it.product}</p>
+                  <span className="shrink-0 font-mono text-xs font-bold text-[#1E40AF]">
+                    {formatUsd(it.quantity * Number(it.price_usd || 0))}
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2">
+                  <div>
+                    <p className="text-[10px] text-slate-400">Soni</p>
+                    <p className="font-mono text-xs font-semibold text-slate-900">{it.quantity}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-slate-400">Narx ($)</p>
+                    <p className="font-mono text-xs font-semibold text-slate-800">{formatUsd(it.price_usd)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-slate-400">Sotuv ($)</p>
+                    <p className="font-mono text-xs font-semibold text-[#1E40AF]">{formatUsd(sell)}</p>
+                  </div>
+                </div>
+                {it.serial_numbers && it.serial_numbers.length > 0 && (
+                  <p className="mt-1.5 break-all font-mono text-[11px] text-slate-600">
+                    S/N: {it.serial_numbers.join(", ")}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto rounded border border-slate-200 md:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-slate-100">
               <tr>
