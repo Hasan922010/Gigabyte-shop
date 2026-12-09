@@ -17,9 +17,8 @@ type Tab = "customers" | "suppliers";
 export const CounterpartiesPage: React.FC = () => {
   const queryClient = useQueryClient();
   const user = useAppStore((s) => s.user);
-  const canViewCustomers = Boolean(
-    user?.is_superuser || user?.role === "ADMIN" || user?.role === "CASHIER"
-  );
+  const isAdmin = Boolean(user?.is_superuser || user?.role === "ADMIN");
+  const canViewCustomers = Boolean(isAdmin || user?.role === "CASHIER");
   const [tab, setTab] = useState<Tab>(canViewCustomers ? "customers" : "suppliers");
   const [search, setSearch] = useState("");
 
@@ -260,35 +259,41 @@ export const CounterpartiesPage: React.FC = () => {
                 >
                   <History className="h-3 w-3" />
                 </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openSettle(r);
-                  }}
-                  className="rounded border border-emerald-300 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
-                >
-                  Hisob-kitob
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openForm(r);
-                  }}
-                  aria-label="Tahrirlash"
-                  className="rounded border border-slate-300 p-1 text-slate-600 hover:bg-slate-100"
-                >
-                  <Pencil className="h-3 w-3" />
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDeleteTarget(r);
-                  }}
-                  aria-label="O'chirish"
-                  className="rounded border border-red-200 p-1 text-red-600 hover:bg-red-50"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                {canViewCustomers && (
+                  <>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openSettle(r);
+                      }}
+                      className="rounded border border-emerald-300 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      Hisob-kitob
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openForm(r);
+                      }}
+                      aria-label="Tahrirlash"
+                      className="rounded border border-slate-300 p-1 text-slate-600 hover:bg-slate-100"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  </>
+                )}
+                {(isCustomers ? canViewCustomers : isAdmin) && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteTarget(r);
+                    }}
+                    aria-label="O'chirish"
+                    className="rounded border border-red-200 p-1 text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             ),
           },

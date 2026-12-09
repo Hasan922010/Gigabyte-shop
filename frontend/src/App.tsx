@@ -6,13 +6,7 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MainLayout } from "./layouts/MainLayout";
 import { applyTheme, applyUiFontSize, useAppStore } from "./store/useAppStore";
 import type { TabKey } from "./types";
-import { ALL_TAB_OPTIONS, getAllowedTabs } from "./utils/permissions";
-
-const TAB_TITLES: Record<TabKey, string> = {
-  ...Object.fromEntries(ALL_TAB_OPTIONS.map((t) => [t.key, t.label])),
-  users: "Xodimlar",
-  trash: "Karzina",
-} as Record<TabKey, string>;
+import { getAllowedTabs, TAB_LABELS } from "./utils/permissions";
 
 const DashboardPage = lazy(() =>
   import("./pages/Dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
@@ -112,7 +106,7 @@ export const App: React.FC = () => {
     if (!user || allowedTabs.length === 0) return;
     if (!allowedTabs.includes(activeTabId as TabKey)) {
       const fallback = allowedTabs[0];
-      openTab(fallback, TAB_TITLES[fallback] ?? fallback);
+      openTab(fallback, TAB_LABELS[fallback] ?? fallback);
     }
   }, [user, allowedTabs, activeTabId, openTab]);
 

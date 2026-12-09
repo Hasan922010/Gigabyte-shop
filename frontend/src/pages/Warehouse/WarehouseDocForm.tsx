@@ -58,6 +58,16 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
   onClose,
 }) => {
   const queryClient = useQueryClient();
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const [docNumber, setDocNumber] = useState(() => `DOC-${Date.now().toString().slice(-6)}`);
   const [docType, setDocType] = useState<WarehouseDocType>(initialDocType);
   const [srcWh, setSrcWh] = useState<string>("");
@@ -631,8 +641,9 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
               </div>
             </div>
 
-            {/* Mobile Card Entry List for Initial Balance */}
-            <div className="space-y-2.5 md:hidden">
+            {!isDesktop ? (
+              /* Mobile Card Entry List for Initial Balance */
+              <div className="space-y-2.5">
               {productsLoading ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
                   Tovarlar ro&apos;yxati yuklanmoqda...
@@ -719,10 +730,10 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
                   );
                 })
               )}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden max-h-[460px] overflow-auto rounded border border-slate-300 md:block">
+              </div>
+            ) : (
+              /* Desktop Table */
+              <div className="max-h-[460px] overflow-auto rounded border border-slate-300">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold uppercase text-slate-700">
                   <tr>
@@ -836,7 +847,8 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
                   )}
                 </tbody>
               </table>
-            </div>
+              </div>
+            )}
 
             {ibTotalPages > 1 && (
               <div className="flex items-center justify-between text-xs text-slate-600">

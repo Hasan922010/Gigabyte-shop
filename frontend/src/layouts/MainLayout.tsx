@@ -134,6 +134,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const primaryMobileNav = navItems.slice(0, 4);
   const isMoreTabActive = !primaryMobileNav.some((i) => i.key === activeTabId);
+  const visibleOpenTabs = openTabs.filter((tab) => allowedTabs.includes(tab.key));
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#F4F5F7] md:flex-row">
@@ -214,9 +215,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
           {/* Desktop 1C Tabs */}
           <nav aria-label="Ochiq bo'limlar" className="no-scrollbar hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
-            {openTabs
-              .filter((tab) => allowedTabs.includes(tab.key))
-              .map((tab) => {
+            {visibleOpenTabs.map((tab) => {
               const isActive = tab.id === activeTabId;
               return (
                 <div
@@ -235,7 +234,7 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
                   >
                     {tab.title}
                   </button>
-                  {tab.closable && (
+                  {tab.closable && visibleOpenTabs.length > 1 && (
                     <button
                       type="button"
                       aria-label={`${tab.title} tabini yopish`}

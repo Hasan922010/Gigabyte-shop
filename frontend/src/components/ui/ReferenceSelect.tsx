@@ -204,8 +204,8 @@ export const ReferenceSelect: React.FC<ReferenceSelectProps> = ({
                       key={opt.value}
                       role="option"
                       aria-selected={String(opt.value) === String(value)}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
                         onChange(String(opt.value));
                         setOpen(false);
                         setQuery("");

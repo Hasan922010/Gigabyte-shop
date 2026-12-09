@@ -178,7 +178,7 @@ export const DashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between gap-1">
             <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500 md:text-[11px] md:text-slate-600">
-              Do&apos;kon kursi
+              Joriy do&apos;kon kursi
             </p>
             <DollarSign className="h-4 w-4 shrink-0 text-amber-600" />
           </div>

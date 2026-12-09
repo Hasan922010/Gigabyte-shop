@@ -12,6 +12,12 @@ export const ALL_TAB_OPTIONS: Array<{ key: TabKey; label: string }> = [
   { key: "settings", label: "Sozlamalar" },
 ];
 
+export const TAB_LABELS: Record<TabKey, string> = {
+  ...Object.fromEntries(ALL_TAB_OPTIONS.map((t) => [t.key, t.label])),
+  users: "Xodimlar",
+  trash: "Karzina",
+} as Record<TabKey, string>;
+
 export const DEFAULT_ROLE_TABS: Record<UserRole, TabKey[]> = {
   ADMIN: [
     "dashboard",
