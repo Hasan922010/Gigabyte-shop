@@ -44,6 +44,7 @@ class WarehouseDocumentViewSet(viewsets.ModelViewSet):
     )
     serializer_class = WarehouseDocumentSerializer
     permission_classes = [IsWarehouseOrAdmin]
+    required_tabs = ("warehouse", "reports")
     filterset_fields = ["doc_type", "status", "source_warehouse", "target_warehouse"]
     search_fields = ["doc_number"]
 

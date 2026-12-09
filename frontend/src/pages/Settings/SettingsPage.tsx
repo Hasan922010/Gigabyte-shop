@@ -14,7 +14,7 @@ export const SettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<AppSettings>(settings);
 
-  const isAdmin = Boolean(user?.is_superuser || user?.role === "ADMIN");
+  const isSuperuser = Boolean(user?.is_superuser);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetPassword, setResetPassword] = useState("");
   const [includeCatalog, setIncludeCatalog] = useState(false);
@@ -273,7 +273,7 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {isAdmin && (
+      {isSuperuser && (
         <div className="rounded border border-red-300 bg-white p-4 text-xs lg:col-span-3">
           <h3 className="mb-1 text-sm font-bold text-red-700">
             Ma&apos;lumotlar bazasini tozalash (Test ma&apos;lumotlari)

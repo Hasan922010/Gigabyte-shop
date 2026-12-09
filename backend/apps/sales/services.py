@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models import Case, DecimalField, F, Sum, When
@@ -179,6 +180,10 @@ def create_sale(
         total_usd = Decimal("0.00")
         sale_items_to_create: list[SaleItem] = []
         serials_to_mark_sold: list[ProductSerial] = []
+        price_overrides: list[dict] = []
+        is_admin = bool(
+            getattr(cashier, "is_superuser", False) or getattr(cashier, "role", None) == "ADMIN"
+        )
 
         for item in items:
             product = products_map[item["product_id"]]
@@ -186,18 +191,31 @@ def create_sale(
             if qty <= 0:
                 raise ValidationError("Tovar soni 0 dan katta bo'lishi shart.")
 
+            catalog_price_uzs = calculate_uzs_price(product, shop_rate=exchange_rate)
             custom_price_uzs = item.get("price_uzs")
             if custom_price_uzs is not None:
                 unit_price_uzs = Decimal(str(custom_price_uzs)).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
+                if not is_admin and catalog_price_uzs is not None and unit_price_uzs < catalog_price_uzs:
+                    raise ValidationError(
+                        "Tovar narxini katalog narxidan pasaytirish faqat administratorga ruxsat etiladi."
+                    )
+                if catalog_price_uzs is not None and unit_price_uzs != catalog_price_uzs:
+                    price_overrides.append(
+                        {
+                            "product_id": product.id,
+                            "catalog_uzs": str(catalog_price_uzs),
+                            "applied_uzs": str(unit_price_uzs),
+                        }
+                    )
                 unit_price_usd = (
                     (unit_price_uzs / exchange_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     if exchange_rate > Decimal("0.00")
                     else product.selling_price_usd
                 )
             else:
-                unit_price_uzs = calculate_uzs_price(product, shop_rate=exchange_rate)
+                unit_price_uzs = catalog_price_uzs
                 unit_price_usd = product.selling_price_usd
 
             total_item_cost = consume_fifo_batches(warehouse.id, product, qty)
@@ -249,7 +267,19 @@ def create_sale(
             total_uzs += unit_price_uzs * qty
             total_usd += unit_price_usd * qty
 
-        net_total_uzs = max(Decimal("0.00"), total_uzs - discount_uzs)
+        if discount_uzs > total_uzs:
+            raise ValidationError("Chegirma summasi chek summasidan oshmasligi kerak.")
+        if discount_uzs > Decimal("0.00") and not is_admin:
+            max_pct = Decimal(str(getattr(settings, "MAX_CASHIER_DISCOUNT_PERCENT", 10)))
+            max_discount = (total_uzs * max_pct / Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            if discount_uzs > max_discount:
+                raise ValidationError(
+                    f"Kassir uchun maksimal chegirma {max_pct}% ({max_discount:,.0f} so'm)."
+                )
+
+        net_total_uzs = total_uzs - discount_uzs
         discount_usd = (
             (discount_uzs / exchange_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             if exchange_rate > Decimal("0.00")
@@ -353,12 +383,19 @@ def create_sale(
                 created_by=cashier,
             )
 
+        audit_after = {
+            "receipt_number": sale.receipt_number,
+            "total_uzs": str(sale.total_uzs),
+            "discount_uzs": str(discount_uzs),
+        }
+        if price_overrides:
+            audit_after["price_overrides"] = price_overrides
         AuditLog.objects.create(
             user=cashier,
             action="SALE_COMPLETED",
             entity_type="Sale",
             entity_id=str(sale.id),
-            after={"receipt_number": sale.receipt_number, "total_uzs": str(sale.total_uzs)},
+            after=audit_after,
             correlation_id=correlation_id,
         )
 
@@ -388,7 +425,9 @@ def return_sale(
             raise ValidationError("Faqat COMPLETED holatdagi chekni qaytarish mumkin.")
 
         all_items = list(
-            sale.items.select_for_update().select_related("product", "serial_number").order_by("id")
+            sale.items.select_for_update(of=("self",))
+            .select_related("product", "serial_number")
+            .order_by("id")
         )
         items_by_id = {si.id: si for si in all_items}
 

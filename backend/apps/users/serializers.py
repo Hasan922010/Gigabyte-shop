@@ -1,3 +1,4 @@
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
@@ -40,6 +41,10 @@ class UserCreateSerializer(serializers.ModelSerializer):
             "is_active",
         )
         read_only_fields = ("id",)
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value)
+        return value
 
     def create(self, validated_data):
         password = validated_data.pop("password")

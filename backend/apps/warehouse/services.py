@@ -309,18 +309,6 @@ def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> W
                         status=ProductSerial.Status.DEFECTIVE
                     )
 
-                transferred_cost = consume_fifo_batches(doc.source_warehouse_id, product, item.quantity)
-                transferred_unit_cost = (
-                    (transferred_cost / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                )
-                add_fifo_batch(
-                    doc.target_warehouse_id,
-                    product,
-                    item.quantity,
-                    transferred_unit_cost,
-                    source_document=doc,
-                )
-
                 consume_fifo_batches(doc.source_warehouse_id, product, item.quantity)
                 src_sb.quantity -= item.quantity
                 src_sb.save(update_fields=["quantity"])

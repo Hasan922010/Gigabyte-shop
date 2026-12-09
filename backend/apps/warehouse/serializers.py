@@ -110,6 +110,10 @@ class WarehouseDocumentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Boshlang'ich qoldiq hujjatida ombor tanlanishi shart."
             )
+        if doc_type == WarehouseDocument.DocType.WRITE_OFF and target_warehouse:
+            raise serializers.ValidationError(
+                "Hisobdan chiqarish hujjatida maqsad ombori bo'lmasligi kerak."
+            )
 
         items = attrs.get("items")
         if items is not None:

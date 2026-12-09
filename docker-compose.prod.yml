@@ -2,6 +2,8 @@
 # docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 services:
   postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}
     ports: !reset []
 
   redis:
@@ -10,6 +12,9 @@ services:
   backend:
     environment:
       DJANGO_DEBUG: "False"
+      ENABLE_DB_RESET: "False"
+      ALLOW_LAN_ACCESS: "${ALLOW_LAN_ACCESS:-False}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-True}"
     ports: !reset []
     volumes: !override
       - static_data:/app/staticfiles

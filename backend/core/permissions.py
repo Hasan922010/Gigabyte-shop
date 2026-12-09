@@ -2,7 +2,7 @@ from rest_framework.permissions import BasePermission
 
 
 class RolePermission(BasePermission):
-    """Check whether authenticated user has one of the allowed roles."""
+    """Check whether authenticated user has an allowed role and (if configured) tab access."""
 
     allowed_roles: tuple[str, ...] = ()
 
@@ -12,7 +12,16 @@ class RolePermission(BasePermission):
             return False
         if user.is_superuser:
             return True
-        return getattr(user, "role", None) in self.allowed_roles
+        role = getattr(user, "role", None)
+        if role not in self.allowed_roles:
+            return False
+        if role == "ADMIN":
+            return True
+        user_tabs = getattr(user, "allowed_tabs", None)
+        required_tabs = getattr(view, "required_tabs", None)
+        if user_tabs and required_tabs:
+            return any(tab in user_tabs for tab in required_tabs)
+        return True
 
 
 class IsAdmin(RolePermission):
@@ -25,4 +34,8 @@ class IsWarehouseOrAdmin(RolePermission):
 
 class IsCashierOrAdmin(RolePermission):
     allowed_roles = ("ADMIN", "CASHIER")
+
+
+class IsAnyRole(RolePermission):
+    allowed_roles = ("ADMIN", "WAREHOUSE", "CASHIER")
 

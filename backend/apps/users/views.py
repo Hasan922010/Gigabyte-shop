@@ -116,11 +116,23 @@ class UserViewSet(viewsets.ModelViewSet):
 
 
 class ResetDatabaseView(APIView):
-    """Admin-only endpoint to wipe test documents/movements before starting live operations."""
+    """Superuser-only endpoint to wipe test documents/movements when ENABLE_DB_RESET is enabled."""
 
     permission_classes = [IsAdmin]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "reset_db"
 
     def post(self, request):
+        if not getattr(settings, "ENABLE_DB_RESET", False):
+            return Response(
+                {"detail": "Ma'lumotlar bazasini tozalash ushbu muhitda o'chirilgan."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not request.user.is_superuser:
+            return Response(
+                {"detail": "Faqat superuser ma'lumotlar bazasini tozalashi mumkin."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         from decimal import Decimal
         from django.db import transaction
         from core.models import AuditLog
@@ -165,7 +177,6 @@ class ResetDatabaseView(APIView):
                 Customer.all_objects.all().delete()
                 Supplier.all_objects.all().delete()
 
-            AuditLog.objects.all().delete()
             AuditLog.objects.create(
                 user=request.user,
                 action="SYSTEM_RESET",

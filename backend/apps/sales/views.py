@@ -4,7 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.permissions import IsAdmin, IsCashierOrAdmin
+from core.permissions import IsAdmin, IsAnyRole, IsCashierOrAdmin
 from .models import CashMovement, CashShift, Customer, DebtLedger, Sale, Supplier
 from .serializers import (
     CashMovementSerializer,
@@ -36,6 +36,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("counterparties", "pos", "finance", "reports", "dashboard")
     search_fields = ["full_name", "phone"]
 
     def perform_destroy(self, instance):
@@ -95,11 +96,12 @@ class CustomerViewSet(viewsets.ModelViewSet):
 class SupplierViewSet(viewsets.ModelViewSet):
     queryset = Supplier.objects.all()
     serializer_class = SupplierSerializer
+    required_tabs = ("counterparties", "warehouse", "finance", "reports")
     search_fields = ["full_name", "phone"]
 
     def get_permissions(self):
         if self.request.method in ("GET", "HEAD", "OPTIONS") or self.action == "create":
-            return [IsAuthenticated()]
+            return [IsAnyRole()]
         if self.action == "destroy":
             return [IsAdmin()]
         return [IsCashierOrAdmin()]
@@ -128,27 +130,33 @@ class SupplierViewSet(viewsets.ModelViewSet):
         from apps.warehouse.models import WarehouseDocument
 
         supplier = self.get_object()
-        docs = (
-            WarehouseDocument.objects.filter(
-                supplier=supplier,
-                status=WarehouseDocument.Status.POSTED,
-            )
-            .select_related("source_warehouse", "target_warehouse", "created_by")
-            .order_by("-created_at")
+        can_view_wholesale = request.user.is_superuser or getattr(request.user, "role", None) in (
+            "ADMIN",
+            "WAREHOUSE",
         )
-        rows = [
-            {
-                "id": f"doc-{doc.id}",
-                "date": doc.created_at.isoformat(),
-                "kind": doc.doc_type,
-                "status": doc.status,
-                "doc_number": doc.doc_number,
-                "amount_usd": str(doc.total_amount_usd),
-                "warehouse": doc.target_warehouse.name if doc.target_warehouse else "—",
-                "note": doc.created_by.username if doc.created_by else "",
-            }
-            for doc in docs
-        ]
+        rows = []
+        if can_view_wholesale:
+            docs = (
+                WarehouseDocument.objects.filter(
+                    supplier=supplier,
+                    status=WarehouseDocument.Status.POSTED,
+                )
+                .select_related("source_warehouse", "target_warehouse", "created_by")
+                .order_by("-created_at")
+            )
+            rows.extend(
+                {
+                    "id": f"doc-{doc.id}",
+                    "date": doc.created_at.isoformat(),
+                    "kind": doc.doc_type,
+                    "status": doc.status,
+                    "doc_number": doc.doc_number,
+                    "amount_usd": str(doc.total_amount_usd),
+                    "warehouse": doc.target_warehouse.name if doc.target_warehouse else "—",
+                    "note": doc.created_by.username if doc.created_by else "",
+                }
+                for doc in docs
+            )
         settle_logs = (
             AuditLog.objects.filter(
                 entity_type="Supplier",
@@ -183,11 +191,13 @@ class CashShiftListView(generics.ListAPIView):
     queryset = CashShift.objects.select_related("cashier").all()
     serializer_class = CashShiftSerializer
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("pos", "finance", "dashboard")
     filterset_fields = ["status", "cashier"]
 
 
 class OpenShiftView(APIView):
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("pos", "finance")
 
     def post(self, request):
         serializer = OpenShiftInputSerializer(data=request.data)
@@ -201,6 +211,7 @@ class OpenShiftView(APIView):
 
 class CloseShiftView(APIView):
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("pos", "finance")
 
     def post(self, request, pk):
         serializer = CloseShiftInputSerializer(data=request.data)
@@ -221,6 +232,7 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     )
     serializer_class = SaleSerializer
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("pos", "finance", "reports", "dashboard")
     filterset_fields = ["status", "warehouse", "cashier", "customer"]
     search_fields = ["receipt_number", "customer__full_name", "customer__phone"]
 
@@ -253,6 +265,7 @@ class CashMovementListCreateView(generics.ListCreateAPIView):
     queryset = CashMovement.objects.select_related("created_by", "shift", "sale").all()
     serializer_class = CashMovementSerializer
     permission_classes = [IsCashierOrAdmin]
+    required_tabs = ("finance", "pos", "dashboard")
     filterset_fields = ["shift", "movement_type"]
 
     def create(self, request, *args, **kwargs):
