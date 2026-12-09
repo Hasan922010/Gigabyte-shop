@@ -331,12 +331,13 @@ export const ProductsPage: React.FC = () => {
         </div>
       ),
     },
-    { key: "barcode", header: "Shtrix-kod", render: (p: Product) => p.barcode },
+    { key: "barcode", header: "Shtrix-kod", mobileHidden: true, render: (p: Product) => p.barcode },
     { key: "cat", header: "Kategoriya", render: (p: Product) => p.category_name },
     {
       key: "sn",
       header: "S/N",
       align: "center" as const,
+      mobileHidden: true,
       render: (p: Product) => (p.has_serial_number ? "Ha" : "—"),
     },
     ...(canManage
@@ -686,8 +687,8 @@ export const ProductsPage: React.FC = () => {
             }}
             className="space-y-3"
           >
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="col-span-2">
+            <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 sm:gap-2">
+              <div className="sm:col-span-2">
                 <label className="mb-1 block font-medium">Nomi *</label>
                 <input
                   required
@@ -756,10 +757,10 @@ export const ProductsPage: React.FC = () => {
                   className="w-full cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-slate-600"
                 />
               </div>
-              <p className="col-span-2 text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 sm:col-span-2">
                 Tannarx va sotuv narxi &laquo;Tovar kirim&raquo; hujjati tasdiqlanganda avtomatik belgilanadi.
               </p>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <label className="mb-1 block font-medium">Qat&apos;iy so&apos;m narxi (ixtiyoriy)</label>
                 <NumericInput
                   value={fixedUzs}
@@ -768,7 +769,7 @@ export const ProductsPage: React.FC = () => {
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
                 />
               </div>
-              <div className="col-span-2 space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2">
                 <label className="block font-medium">Tovar rasmi (ixtiyoriy)</label>
                 <div className="flex items-center gap-2">
                   {imageUrl && (

@@ -6,7 +6,13 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MainLayout } from "./layouts/MainLayout";
 import { applyTheme, applyUiFontSize, useAppStore } from "./store/useAppStore";
 import type { TabKey } from "./types";
-import { getAllowedTabs } from "./utils/permissions";
+import { ALL_TAB_OPTIONS, getAllowedTabs } from "./utils/permissions";
+
+const TAB_TITLES: Record<TabKey, string> = {
+  ...Object.fromEntries(ALL_TAB_OPTIONS.map((t) => [t.key, t.label])),
+  users: "Xodimlar",
+  trash: "Karzina",
+} as Record<TabKey, string>;
 
 const DashboardPage = lazy(() =>
   import("./pages/Dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
@@ -61,6 +67,7 @@ export const App: React.FC = () => {
   const logout = useAppStore((s) => s.logout);
   const openTabs = useAppStore((s) => s.openTabs);
   const activeTabId = useAppStore((s) => s.activeTabId);
+  const openTab = useAppStore((s) => s.openTab);
   const uiFontSize = useAppStore((s) => s.settings.uiFontSize);
   const theme = useAppStore((s) => s.settings.theme);
   const queryClient = useQueryClient();
@@ -99,6 +106,16 @@ export const App: React.FC = () => {
     };
   }, [user?.id, queryClient, setUser, logout]);
 
+  const allowedTabs = getAllowedTabs(user);
+
+  useEffect(() => {
+    if (!user || allowedTabs.length === 0) return;
+    if (!allowedTabs.includes(activeTabId as TabKey)) {
+      const fallback = allowedTabs[0];
+      openTab(fallback, TAB_TITLES[fallback] ?? fallback);
+    }
+  }, [user, allowedTabs, activeTabId, openTab]);
+
   if (!user) {
     return <LoginScreen />;
   }
@@ -106,8 +123,6 @@ export const App: React.FC = () => {
   if (!accessToken) {
     return <div className="p-6 text-center text-xs text-slate-600">Yuklanmoqda...</div>;
   }
-
-  const allowedTabs = getAllowedTabs(user);
 
   return (
     <MainLayout>

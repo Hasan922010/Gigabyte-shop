@@ -197,7 +197,7 @@ export const ReconciliationReport: React.FC<ReconciliationReportProps> = ({
             aria-label="Kontragentni tanlash"
             value={partyId}
             onChange={(e) => setPartyId(e.target.value ? Number(e.target.value) : "")}
-            className="min-w-[240px] rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 sm:w-auto sm:min-w-[240px] md:rounded md:py-1.5"
           >
             <option value="">
               {partyType === "customer" ? "— Mijozni tanlang —" : "— Ta'minotchini tanlang —"}

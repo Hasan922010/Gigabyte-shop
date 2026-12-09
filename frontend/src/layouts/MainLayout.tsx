@@ -39,8 +39,8 @@ const NAV_ITEMS: NavItem[] = [
   { key: "pos", label: "Savdo (POS)", icon: <ShoppingCart className="h-4 w-4" /> },
   { key: "products", label: "Tovarlar va S/N", icon: <Package className="h-4 w-4" /> },
   { key: "warehouse", label: "Ombor hujjatlari", icon: <WarehouseIcon className="h-4 w-4" /> },
-  { key: "counterparties", label: "Kontragentlar", icon: <Handshake className="h-4 w-4" /> },
   { key: "finance", label: "Kassa va Nasiya", icon: <Wallet className="h-4 w-4" /> },
+  { key: "counterparties", label: "Kontragentlar", icon: <Handshake className="h-4 w-4" /> },
   { key: "reports", label: "Hisobotlar", icon: <BarChart3 className="h-4 w-4" /> },
   { key: "currency", label: "Valyuta kursi", icon: <DollarSign className="h-4 w-4" /> },
   { key: "trash", label: "Karzina", icon: <Trash2 className="h-4 w-4" /> },
@@ -213,8 +213,10 @@ export const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }
           </div>
 
           {/* Desktop 1C Tabs */}
-          <nav aria-label="Ochiq bo'limlar" className="hidden items-center gap-1 overflow-x-auto md:flex">
-            {openTabs.map((tab) => {
+          <nav aria-label="Ochiq bo'limlar" className="no-scrollbar hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
+            {openTabs
+              .filter((tab) => allowedTabs.includes(tab.key))
+              .map((tab) => {
               const isActive = tab.id === activeTabId;
               return (
                 <div

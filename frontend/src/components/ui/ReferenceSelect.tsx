@@ -40,10 +40,17 @@ export const ReferenceSelect: React.FC<ReferenceSelectProps> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number }>({
+  const [menuPos, setMenuPos] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  }>({
     top: 0,
     left: 0,
     width: 240,
+    maxHeight: 240,
   });
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -67,25 +74,44 @@ export const ReferenceSelect: React.FC<ReferenceSelectProps> = ({
     if (!open) return;
     const updatePos = () => {
       const rect = inputRef.current?.getBoundingClientRect();
-      if (rect) {
-        setMenuPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+      if (!rect) return;
+      const vv = window.visualViewport;
+      const viewHeight = vv ? vv.height : window.innerHeight;
+      const spaceBelow = viewHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      if (spaceBelow < 180 && spaceAbove > spaceBelow) {
+        setMenuPos({
+          bottom: window.innerHeight - rect.top + 4,
+          left: rect.left,
+          width: rect.width,
+          maxHeight: Math.max(120, Math.min(240, spaceAbove)),
+        });
+      } else {
+        setMenuPos({
+          top: rect.bottom + 4,
+          left: rect.left,
+          width: rect.width,
+          maxHeight: Math.max(120, Math.min(240, spaceBelow)),
+        });
       }
     };
     updatePos();
-    const onDocDown = (e: MouseEvent) => {
+    const onDocDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!wrapRef.current?.contains(target) && !listRef.current?.contains(target)) {
         setOpen(false);
         setQuery("");
       }
     };
-    document.addEventListener("mousedown", onDocDown);
+    document.addEventListener("pointerdown", onDocDown);
     window.addEventListener("scroll", updatePos, true);
     window.addEventListener("resize", updatePos);
+    window.visualViewport?.addEventListener("resize", updatePos);
     return () => {
-      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("pointerdown", onDocDown);
       window.removeEventListener("scroll", updatePos, true);
       window.removeEventListener("resize", updatePos);
+      window.visualViewport?.removeEventListener("resize", updatePos);
     };
   }, [open]);
 
@@ -161,24 +187,30 @@ export const ReferenceSelect: React.FC<ReferenceSelectProps> = ({
               <ul
                 ref={listRef}
                 role="listbox"
-                style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
-                className="fixed z-[9999] max-h-60 overflow-y-auto rounded border border-slate-300 bg-white py-1 text-xs shadow-xl"
+                style={{
+                  top: menuPos.top,
+                  bottom: menuPos.bottom,
+                  left: menuPos.left,
+                  width: menuPos.width,
+                  maxHeight: menuPos.maxHeight,
+                }}
+                className="fixed z-[9999] overflow-y-auto rounded-xl border border-slate-300 bg-white py-1 text-xs shadow-xl md:rounded"
               >
                 {filtered.length === 0 ? (
-                  <li className="px-2.5 py-2 text-slate-500">Topilmadi</li>
+                  <li className="px-3 py-2.5 text-slate-500 md:px-2.5 md:py-2">Topilmadi</li>
                 ) : (
                   filtered.map((opt, i) => (
                     <li
                       key={opt.value}
                       role="option"
                       aria-selected={String(opt.value) === String(value)}
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         e.preventDefault();
                         onChange(String(opt.value));
                         setOpen(false);
                         setQuery("");
                       }}
-                      className={`cursor-pointer px-2.5 py-1.5 ${
+                      className={`cursor-pointer px-3 py-2.5 md:px-2.5 md:py-1.5 ${
                         i === highlight
                           ? "bg-[#1E40AF] text-white"
                           : String(opt.value) === String(value)

@@ -631,7 +631,98 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
               </div>
             </div>
 
-            <div className="max-h-[460px] overflow-auto rounded border border-slate-300">
+            {/* Mobile Card Entry List for Initial Balance */}
+            <div className="space-y-2.5 md:hidden">
+              {productsLoading ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+                  Tovarlar ro&apos;yxati yuklanmoqda...
+                </div>
+              ) : visibleIbProducts.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+                  Tovarlar topilmadi
+                </div>
+              ) : (
+                visibleIbProducts.map((p) => {
+                  const row = ibRows[p.id] ?? {
+                    quantity: "0",
+                    price_usd: p.cost_price_usd ?? "0.00",
+                    selling_price_usd: p.selling_price_usd ?? "0.00",
+                    serialsText: "",
+                  };
+                  const qty = Number(row.quantity || 0);
+                  const costLine = qty * Number(row.price_usd || 0);
+                  const sellLine = qty * Number(row.selling_price_usd || 0);
+                  const existingQty = targetStockByProduct.get(p.id) ?? 0;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`rounded-2xl border p-3 text-xs ${
+                        qty > 0 ? "border-[#1E40AF]/50 bg-blue-50/40" : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-slate-900">{p.name}</p>
+                          <p className="truncate font-mono text-[10px] text-slate-500">
+                            {p.sku} · Qoldiq: {existingQty}
+                          </p>
+                        </div>
+                        {qty > 0 && (
+                          <div className="shrink-0 text-right font-mono">
+                            <p className="font-bold text-slate-900">{formatUsd(costLine)}</p>
+                            <p className="text-[10px] font-semibold text-[#1E40AF]">
+                              Sotuv: {formatUsd(sellLine)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Soni</label>
+                          <NumericInput
+                            allowDecimal={false}
+                            value={row.quantity}
+                            onValueChange={(val) => updateIbRow(p.id, { quantity: val })}
+                            aria-label={`${p.name} soni`}
+                            className="compact-control h-9 w-full rounded-xl border border-slate-300 bg-white px-2 text-right font-mono text-xs font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Narxi ($)</label>
+                          <NumericInput
+                            value={row.price_usd}
+                            onValueChange={(val) => updateIbRow(p.id, { price_usd: val })}
+                            aria-label={`${p.name} kelish narxi`}
+                            className="compact-control h-9 w-full rounded-xl border border-slate-300 bg-white px-2 text-right font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Sotilish ($)</label>
+                          <NumericInput
+                            value={row.selling_price_usd}
+                            onValueChange={(val) => updateIbRow(p.id, { selling_price_usd: val })}
+                            aria-label={`${p.name} sotish narxi`}
+                            className="compact-control h-9 w-full rounded-xl border border-slate-300 bg-white px-2 text-right font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+                      {p.has_serial_number && qty > 0 && (
+                        <input
+                          type="text"
+                          value={row.serialsText}
+                          onChange={(e) => updateIbRow(p.id, { serialsText: e.target.value })}
+                          placeholder={`${qty} ta S/N vergul bilan kiriting...`}
+                          className="mt-2 w-full rounded-xl border border-amber-400 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden max-h-[460px] overflow-auto rounded border border-slate-300 md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold uppercase text-slate-700">
                   <tr>

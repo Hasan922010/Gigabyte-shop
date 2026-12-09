@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, X } from "lucide-react";
+import { Modal } from "./ui/Modal";
 
 interface BarcodeScannerModalProps {
   onDetected: (code: string) => void;
@@ -15,6 +15,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onClose,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const onDetectedRef = useRef(onDetected);
+  onDetectedRef.current = onDetected;
   const [manualCode, setManualCode] = useState("");
   const [statusMsg, setStatusMsg] = useState("Kamera ishga tushirilmoqda...");
 
@@ -51,7 +53,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           try {
             const results = await detector.detect(videoRef.current);
             if (results.length > 0 && results[0].rawValue) {
-              onDetected(results[0].rawValue);
+              onDetectedRef.current(results[0].rawValue);
               return;
             }
           } catch {
@@ -71,51 +73,40 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       if (rafId) cancelAnimationFrame(rafId);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [onDetected]);
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-sm rounded border border-slate-300 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <Camera className="h-4 w-4" /> Shtrix-kod skaneri
-          </div>
-          <button onClick={onClose} className="text-slate-500 hover:text-slate-800">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="space-y-3 p-4">
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className="h-48 w-full rounded bg-slate-900 object-cover"
+    <Modal title="Shtrix-kod skaneri" onClose={onClose} maxWidthClass="max-w-sm">
+      <div className="space-y-3">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className="h-48 w-full rounded-xl bg-slate-900 object-cover md:rounded"
+        />
+        <p className="text-xs text-slate-600">{statusMsg}</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (manualCode.trim()) onDetectedRef.current(manualCode.trim());
+          }}
+          className="flex gap-2"
+        >
+          <input
+            type="text"
+            value={manualCode}
+            onChange={(e) => setManualCode(e.target.value)}
+            placeholder="Yoki shtrix-kodni kiriting..."
+            className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs md:rounded md:px-2.5 md:py-1.5"
           />
-          <p className="text-xs text-slate-600">{statusMsg}</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (manualCode.trim()) onDetected(manualCode.trim());
-            }}
-            className="flex gap-2"
+          <button
+            type="submit"
+            className="shrink-0 rounded-xl bg-[#1E40AF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 md:rounded md:px-3 md:py-1.5"
           >
-            <input
-              type="text"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value)}
-              placeholder="Yoki shtrix-kodni kiriting..."
-              className="flex-1 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded bg-white px-3 py-1.5 text-xs font-semibold text-slate-900"
-            >
-              Qo&apos;shish
-            </button>
-          </form>
-        </div>
+            Qo&apos;shish
+          </button>
+        </form>
       </div>
-    </div>
+    </Modal>
   );
 };
-

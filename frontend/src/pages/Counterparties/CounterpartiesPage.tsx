@@ -6,6 +6,7 @@ import { DataGrid } from "../../components/DataGrid";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { Modal } from "../../components/ui/Modal";
 import { NumericInput } from "../../components/ui/NumericInput";
+import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { CounterpartyHistoryItem, Customer, Supplier } from "../../types";
 import { formatDateTime, formatUsd, formatUzs } from "../../utils/format";
@@ -15,7 +16,11 @@ type Tab = "customers" | "suppliers";
 
 export const CounterpartiesPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("customers");
+  const user = useAppStore((s) => s.user);
+  const canViewCustomers = Boolean(
+    user?.is_superuser || user?.role === "ADMIN" || user?.role === "CASHIER"
+  );
+  const [tab, setTab] = useState<Tab>(canViewCustomers ? "customers" : "suppliers");
   const [search, setSearch] = useState("");
 
   // Shared create/edit modal
@@ -33,24 +38,26 @@ export const CounterpartiesPage: React.FC = () => {
   const [amountUzs, setAmountUzs] = useState("0");
   const [amountUsd, setAmountUsd] = useState("0");
 
+  const effectiveTab: Tab = canViewCustomers ? tab : "suppliers";
+
   const { data: customers = [], isLoading: custLoading } = useQuery({
     queryKey: ["customers", search],
     queryFn: () => salesApi.customers(search),
-    enabled: tab === "customers",
+    enabled: canViewCustomers && effectiveTab === "customers",
   });
 
   const { data: suppliers = [], isLoading: supLoading } = useQuery({
     queryKey: ["suppliers", search],
     queryFn: () => salesApi.suppliers(search),
-    enabled: tab === "suppliers",
+    enabled: effectiveTab === "suppliers",
   });
 
-  const isCustomers = tab === "customers";
+  const isCustomers = effectiveTab === "customers";
   const rows = isCustomers ? customers : suppliers;
   const isLoading = isCustomers ? custLoading : supLoading;
 
   const { data: cpHistory = [], isLoading: cpHistoryLoading, isError: cpHistoryError } = useQuery({
-    queryKey: ["counterparty-history", tab, historyTarget?.id],
+    queryKey: ["counterparty-history", effectiveTab, historyTarget?.id],
     queryFn: () =>
       isCustomers
         ? salesApi.customerHistory(historyTarget!.id)
@@ -72,7 +79,7 @@ export const CounterpartiesPage: React.FC = () => {
     },
     onSuccess: () => {
       setFormOpen(false);
-      queryClient.invalidateQueries({ queryKey: [tab] });
+      queryClient.invalidateQueries({ queryKey: [effectiveTab] });
       toast.success("Saqlandi");
     },
     onError: () => toast.error("Saqlashda xatolik"),
@@ -82,7 +89,7 @@ export const CounterpartiesPage: React.FC = () => {
     mutationFn: (id: number) =>
       isCustomers ? salesApi.deleteCustomer(id) : salesApi.deleteSupplier(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [tab] });
+      queryClient.invalidateQueries({ queryKey: [effectiveTab] });
       toast.success("O'chirildi");
     },
     onError: () => toast.error("O'chirib bo'lmadi (bog'liq yozuvlar mavjud)"),
@@ -102,7 +109,7 @@ export const CounterpartiesPage: React.FC = () => {
     },
     onSuccess: () => {
       setSettling(null);
-      queryClient.invalidateQueries({ queryKey: [tab] });
+      queryClient.invalidateQueries({ queryKey: [effectiveTab] });
       queryClient.invalidateQueries({ queryKey: ["cash-movements"] });
       toast.success("Hisob-kitob yangilandi");
     },
@@ -127,26 +134,30 @@ export const CounterpartiesPage: React.FC = () => {
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
-        <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs md:flex md:w-auto md:rounded md:border-slate-300">
-          <button
-            type="button"
-            onClick={() => setTab("customers")}
-            className={`rounded-lg px-3 py-2 font-semibold md:rounded md:py-1 ${
-              isCustomers ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            Mijozlar
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("suppliers")}
-            className={`rounded-lg px-3 py-2 font-semibold md:rounded md:py-1 ${
-              !isCustomers ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            Ta&apos;minotchilar
-          </button>
-        </div>
+        {canViewCustomers ? (
+          <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs md:flex md:w-auto md:rounded md:border-slate-300">
+            <button
+              type="button"
+              onClick={() => setTab("customers")}
+              className={`rounded-lg px-3 py-2 font-semibold md:rounded md:py-1 ${
+                isCustomers ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Mijozlar
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("suppliers")}
+              className={`rounded-lg px-3 py-2 font-semibold md:rounded md:py-1 ${
+                !isCustomers ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Ta&apos;minotchilar
+            </button>
+          </div>
+        ) : (
+          <h2 className="hidden text-base font-bold text-slate-900 md:block">Ta&apos;minotchilar</h2>
+        )}
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <input

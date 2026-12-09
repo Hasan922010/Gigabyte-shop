@@ -57,6 +57,7 @@ function extractSaleErrorMessage(err: unknown): string {
 export const POSPage: React.FC = () => {
   const activeWarehouseId = useAppStore((s) => s.activeWarehouseId);
   const shopRate = useAppStore((s) => s.shopRate);
+  const isPosActive = useAppStore((s) => s.activeTabId === "pos");
   const queryClient = useQueryClient();
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -242,15 +243,18 @@ export const POSPage: React.FC = () => {
     setPaymentOpen(true);
   };
 
-  useHotkeys({
-    F2: () => searchRef.current?.focus(),
-    F4: () => discountRef.current?.focus(),
-    F9: () => openPaymentModal(),
-    Escape: () => {
-      setPickerProduct(null);
-      setPaymentOpen(false);
+  useHotkeys(
+    {
+      F2: () => searchRef.current?.focus(),
+      F4: () => discountRef.current?.focus(),
+      F9: () => openPaymentModal(),
+      Escape: () => {
+        setPickerProduct(null);
+        setPaymentOpen(false);
+      },
     },
-  });
+    isPosActive
+  );
 
   const saleMutation = useMutation({
     mutationFn: () => {
@@ -992,32 +996,34 @@ export const POSPage: React.FC = () => {
       )}
       </div>
 
-      {/* Mobile Sticky POS Quick-Action Bar */}
-      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur-sm print:hidden lg:hidden">
-        <button
-          type="button"
-          onClick={() => setScannerOpen(true)}
-          aria-label="Shtrix-kod skaneri"
-          className="flex h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 active:scale-95"
-        >
-          <Camera className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobilePane(mobilePane === "cart" ? "catalog" : "cart")}
-          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 active:scale-95"
-        >
-          <ShoppingCart className="h-4 w-4" /> Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
-        </button>
-        <button
-          type="button"
-          onClick={openPaymentModal}
-          disabled={cart.length === 0}
-          className="h-10 shrink-0 rounded-xl bg-[#1E40AF] px-4 text-xs font-bold text-white shadow-xs active:scale-95 hover:bg-blue-800 disabled:opacity-50"
-        >
-          To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
-        </button>
-      </div>
+      {/* Mobile/Tablet Sticky POS Quick-Action Bar (catalog view only) */}
+      {mobilePane === "catalog" && (
+        <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur-sm print:hidden md:bottom-0 md:left-52 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            aria-label="Shtrix-kod skaneri"
+            className="flex h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 active:scale-95"
+          >
+            <Camera className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane("cart")}
+            className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 active:scale-95"
+          >
+            <ShoppingCart className="h-4 w-4" /> Savat ({cart.reduce((s, c) => s + c.quantity, 0)})
+          </button>
+          <button
+            type="button"
+            onClick={openPaymentModal}
+            disabled={cart.length === 0}
+            className="h-10 shrink-0 rounded-xl bg-[#1E40AF] px-4 text-xs font-bold text-white shadow-xs active:scale-95 hover:bg-blue-800 disabled:opacity-50"
+          >
+            To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
+          </button>
+        </div>
+      )}
       </>
       )}
       </div>
