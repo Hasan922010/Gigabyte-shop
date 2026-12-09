@@ -3,21 +3,18 @@ import QRCode from "qrcode";
 import { Printer } from "lucide-react";
 import { Modal } from "./ui/Modal";
 import type { Product } from "../types";
-import { convertUsdToUzs, formatUsd, formatUzs } from "../utils/format";
 
 interface QrLabelsModalProps {
   products: Product[];
-  shopRate: number;
   onClose: () => void;
 }
 
 const PAGE_SIZE = 40;
 const CHUNK_SIZE = 40;
 
-export const QrLabelsModal: React.FC<QrLabelsModalProps> = ({ products, shopRate, onClose }) => {
+export const QrLabelsModal: React.FC<QrLabelsModalProps> = ({ products, onClose }) => {
   const [qrMap, setQrMap] = useState<Record<number, string>>({});
   const [copies, setCopies] = useState<number>(1);
-  const [showPrice, setShowPrice] = useState<boolean>(true);
   const [page, setPage] = useState<number>(1);
   const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null);
   const [renderAllForPrint, setRenderAllForPrint] = useState<boolean>(false);
@@ -101,34 +98,24 @@ export const QrLabelsModal: React.FC<QrLabelsModalProps> = ({ products, shopRate
     });
   };
 
-  const renderCard = (p: Product, idx: number) => {
-    const priceText = p.fixed_price_uzs
-      ? formatUzs(p.fixed_price_uzs)
-      : shopRate
-        ? formatUzs(convertUsdToUzs(p.selling_price_usd, shopRate))
-        : formatUsd(p.selling_price_usd);
-    return (
-      <div
-        key={`${p.id}-${idx}`}
-        className="flex flex-col items-center justify-between rounded border border-slate-300 bg-white p-2 text-center text-slate-900 break-inside-avoid"
-      >
-        <p className="line-clamp-2 w-full text-[11px] font-bold leading-tight">{p.name}</p>
-        {qrMap[p.id] ? (
-          <img src={qrMap[p.id]} alt={`QR ${p.sku}`} className="my-1 h-24 w-24 object-contain" />
-        ) : (
-          <div className="my-1 flex h-24 w-24 items-center justify-center bg-slate-100 text-[10px] text-slate-400">
-            QR...
-          </div>
-        )}
-        <div className="w-full font-mono text-[10px] text-slate-600">
-          <div className="truncate">{p.barcode || p.sku}</div>
-          {showPrice && (
-            <div className="mt-0.5 text-xs font-extrabold text-[#1E40AF]">{priceText}</div>
-          )}
+  const renderCard = (p: Product, idx: number) => (
+    <div
+      key={`${p.id}-${idx}`}
+      className="flex flex-col items-center justify-between rounded border border-slate-300 bg-white p-2 text-center text-slate-900 break-inside-avoid"
+    >
+      <p className="line-clamp-2 w-full text-[11px] font-bold leading-tight">{p.name}</p>
+      {qrMap[p.id] ? (
+        <img src={qrMap[p.id]} alt={`QR ${p.sku}`} className="my-1 h-24 w-24 object-contain" />
+      ) : (
+        <div className="my-1 flex h-24 w-24 items-center justify-center bg-slate-100 text-[10px] text-slate-400">
+          QR...
         </div>
+      )}
+      <div className="w-full font-mono text-[10px] text-slate-600">
+        <div className="truncate">{p.barcode || p.sku}</div>
       </div>
-    );
-  };
+    </div>
+  );
 
   return (
     <Modal
@@ -149,14 +136,6 @@ export const QrLabelsModal: React.FC<QrLabelsModalProps> = ({ products, shopRate
                 onChange={(e) => setCopies(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
                 className="w-16 rounded border border-slate-300 px-2 py-1 text-center font-mono"
               />
-            </label>
-            <label className="flex items-center gap-1.5 font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={showPrice}
-                onChange={(e) => setShowPrice(e.target.checked)}
-              />
-              <span>Narxni ko&apos;rsatish</span>
             </label>
           </div>
           <div className="flex items-center gap-2">

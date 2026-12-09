@@ -141,6 +141,30 @@ export const ReportsPage: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => b.revenueUzs - a.revenueUzs);
   }, [completedReceipts, productMap]);
 
+  const productProfitSummary = useMemo(() => {
+    let totalQty = 0;
+    let totalRevenueUzs = 0;
+    let totalRevenueUsd = 0;
+    let totalCostUsd = 0;
+    for (const r of productProfitRows) {
+      totalQty += r.qty;
+      totalRevenueUzs += r.revenueUzs;
+      totalRevenueUsd += r.revenueUsd;
+      totalCostUsd += r.costUsd;
+    }
+    const totalProfitUsd = totalRevenueUsd - totalCostUsd;
+    const marginPct = totalRevenueUsd > 0 ? (totalProfitUsd / totalRevenueUsd) * 100 : 0;
+    return {
+      totalTypes: productProfitRows.length,
+      totalQty,
+      totalRevenueUzs,
+      totalRevenueUsd,
+      totalCostUsd,
+      totalProfitUsd,
+      marginPct,
+    };
+  }, [productProfitRows]);
+
   const inventorySummary = useMemo(() => {
     let totalUnits = 0;
     let totalCostUsd = 0;
@@ -380,7 +404,10 @@ export const ReportsPage: React.FC = () => {
             <h3 className="mt-3 text-sm font-bold text-slate-900 group-hover:text-[#1E40AF]">
               Top Tovarlar va Foyda
             </h3>
-            <p className="mt-1 text-xs text-slate-600">Eng ko&apos;p sotilgan tovarlar va marja</p>
+            <p className="mt-1 font-mono text-xs text-slate-600">
+              Foyda: {formatUsd(productProfitSummary.totalProfitUsd)} • Marja:{" "}
+              {productProfitSummary.marginPct.toFixed(1)}%
+            </p>
           </button>
 
           <button
@@ -614,21 +641,170 @@ export const ReportsPage: React.FC = () => {
 
       {activeReport === "products_profit" && (
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() =>
+                setCardDetail({
+                  title: "Jami sotilgan tovarlar tafsiloti",
+                  subtitle: `${productProfitSummary.totalTypes} xil tovar • Jami ${productProfitSummary.totalQty} dona`,
+                  filename: "jami-sotilgan-tovarlar.xlsx",
+                  headers: ["Artikul", "Tovar", "Sotilgan soni", "Tushum (UZS)"],
+                  rows: [...productProfitRows]
+                    .sort((a, b) => b.qty - a.qty)
+                    .map((p) => [p.sku, p.name, p.qty, Math.round(p.revenueUzs)]),
+                })
+              }
+              className="rounded border border-slate-300 bg-white p-3 text-left transition-all hover:border-[#1E40AF] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            >
+              <p className="text-[11px] text-slate-600">Jami sotildi</p>
+              <p className="font-mono text-base font-bold text-slate-900">
+                {productProfitSummary.totalQty} dona
+              </p>
+              <p className="font-mono text-[11px] text-slate-600">
+                {productProfitSummary.totalTypes} xil tovar
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCardDetail({
+                  title: "Jami tushum tafsiloti",
+                  subtitle: `Jami: ${formatUzs(productProfitSummary.totalRevenueUzs)} (${formatUsd(productProfitSummary.totalRevenueUsd)})`,
+                  filename: "tovarlar-jami-tushum.xlsx",
+                  headers: ["Artikul", "Tovar", "Soni", "Tushum (UZS)", "Tushum ($)"],
+                  rows: productProfitRows.map((p) => [
+                    p.sku,
+                    p.name,
+                    p.qty,
+                    Math.round(p.revenueUzs),
+                    Number(p.revenueUsd.toFixed(2)),
+                  ]),
+                })
+              }
+              className="rounded border border-slate-300 bg-white p-3 text-left transition-all hover:border-[#1E40AF] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            >
+              <p className="text-[11px] text-slate-600">Jami tushum</p>
+              <p className="font-mono text-base font-bold text-[#1E40AF]">
+                {formatUzs(productProfitSummary.totalRevenueUzs)}
+              </p>
+              <p className="font-mono text-[11px] text-slate-600">
+                {formatUsd(productProfitSummary.totalRevenueUsd)}
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCardDetail({
+                  title: "Jami tannarx (FIFO) tafsiloti",
+                  subtitle: `Jami tannarx: ${formatUsd(productProfitSummary.totalCostUsd)}${shopRate ? ` (${formatUzs(productProfitSummary.totalCostUsd * shopRate)})` : ""}`,
+                  filename: "tovarlar-jami-tannarx.xlsx",
+                  headers: ["Artikul", "Tovar", "Soni", "Tannarx ($)", "Tushum ($)"],
+                  rows: [...productProfitRows]
+                    .sort((a, b) => b.costUsd - a.costUsd)
+                    .map((p) => [
+                      p.sku,
+                      p.name,
+                      p.qty,
+                      Number(p.costUsd.toFixed(2)),
+                      Number(p.revenueUsd.toFixed(2)),
+                    ]),
+                })
+              }
+              className="rounded border border-slate-300 bg-white p-3 text-left transition-all hover:border-[#1E40AF] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            >
+              <p className="text-[11px] text-slate-600">Jami tannarx (FIFO)</p>
+              <p className="font-mono text-base font-bold text-slate-900">
+                {formatUsd(productProfitSummary.totalCostUsd)}
+              </p>
+              {shopRate > 0 && (
+                <p className="font-mono text-[11px] text-slate-600">
+                  {formatUzs(productProfitSummary.totalCostUsd * shopRate)}
+                </p>
+              )}
+              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCardDetail({
+                  title: "Jami foyda (FIFO) tafsiloti",
+                  subtitle: `Foyda: ${formatUsd(productProfitSummary.totalProfitUsd)} • Marja: ${productProfitSummary.marginPct.toFixed(1)}%`,
+                  filename: "tovarlar-jami-foyda.xlsx",
+                  headers: ["Artikul", "Tovar", "Soni", "Tushum ($)", "Tannarx ($)", "Foyda ($)", "Marja (%)"],
+                  rows: [...productProfitRows]
+                    .sort((a, b) => (b.revenueUsd - b.costUsd) - (a.revenueUsd - a.costUsd))
+                    .map((p) => {
+                      const profit = p.revenueUsd - p.costUsd;
+                      const margin = p.revenueUsd > 0 ? (profit / p.revenueUsd) * 100 : 0;
+                      return [
+                        p.sku,
+                        p.name,
+                        p.qty,
+                        Number(p.revenueUsd.toFixed(2)),
+                        Number(p.costUsd.toFixed(2)),
+                        Number(profit.toFixed(2)),
+                        Number(margin.toFixed(1)),
+                      ];
+                    }),
+                })
+              }
+              className="rounded border border-slate-300 bg-white p-3 text-left transition-all hover:border-[#1E40AF] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+            >
+              <p className="text-[11px] text-slate-600">Jami foyda (FIFO)</p>
+              <p
+                className={`font-mono text-base font-bold ${
+                  productProfitSummary.totalProfitUsd >= 0 ? "text-emerald-700" : "text-red-700"
+                }`}
+              >
+                {formatUsd(productProfitSummary.totalProfitUsd)}
+              </p>
+              <p className="font-mono text-[11px] text-slate-600">
+                {shopRate > 0 ? `${formatUzs(productProfitSummary.totalProfitUsd * shopRate)} • ` : ""}
+                Marja: {productProfitSummary.marginPct.toFixed(1)}%
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Tafsilot uchun bosing</p>
+            </button>
+          </div>
+
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() =>
                 downloadXlsx(
                   `tovar-foyda-${dateFrom || "all"}.xlsx`,
-                  ["Artikul", "Tovar", "Sotilgan soni", "Tushum (UZS)", "Tannarx ($)", "Foyda ($)"],
-                  productProfitRows.map((p) => [
-                    p.sku,
-                    p.name,
-                    p.qty,
-                    Math.round(p.revenueUzs),
-                    Number(p.costUsd.toFixed(2)),
-                    Number((p.revenueUsd - p.costUsd).toFixed(2)),
-                  ])
+                  ["Artikul", "Tovar", "Sotilgan soni", "Tushum (UZS)", "Tushum ($)", "Tannarx ($)", "Foyda ($)", "Marja (%)"],
+                  [
+                    ...productProfitRows.map((p) => {
+                      const profit = p.revenueUsd - p.costUsd;
+                      const margin = p.revenueUsd > 0 ? (profit / p.revenueUsd) * 100 : 0;
+                      return [
+                        p.sku,
+                        p.name,
+                        p.qty,
+                        Math.round(p.revenueUzs),
+                        Number(p.revenueUsd.toFixed(2)),
+                        Number(p.costUsd.toFixed(2)),
+                        Number(profit.toFixed(2)),
+                        Number(margin.toFixed(1)),
+                      ];
+                    }),
+                    [
+                      "",
+                      `JAMI (${productProfitSummary.totalTypes} xil tovar)`,
+                      productProfitSummary.totalQty,
+                      Math.round(productProfitSummary.totalRevenueUzs),
+                      Number(productProfitSummary.totalRevenueUsd.toFixed(2)),
+                      Number(productProfitSummary.totalCostUsd.toFixed(2)),
+                      Number(productProfitSummary.totalProfitUsd.toFixed(2)),
+                      Number(productProfitSummary.marginPct.toFixed(1)),
+                    ],
+                  ]
                 )
               }
               className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50"

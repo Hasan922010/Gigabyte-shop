@@ -6,8 +6,10 @@
 1. **Docker Desktop for Windows** o'rnatilgan bo'lishi kerak: [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/)
 2. O'rnatishdan keyin **Docker Desktop** dasturini oching va pastki chap burchakda **"Engine running"** (yashil) holatiga kelishini kuting.
 
-### Ishga tushirish (2 xil yo'l)
-- **Oson yo'l:** Loyiha papkasidagi **`start-windows.bat`** faylini ikki marta bosing.
+### Ishga tushirish (qulay 1 kliklik usullar)
+- **Tezkor rejim (Dev):** Loyiha papkasidagi **`start-windows.bat`** faylini ikki marta bosing (avtomatik tayyor bo'lishini kutib brauzerda `http://localhost:5173` ni ochadi).
+- **Production rejim (Nginx — tez va kam RAM):** **`start-prod-windows.bat`** faylini ikki marta bosing (`http://localhost`).
+- **To'xtatish:** **`stop-windows.bat`** faylini ikki marta bosing *(ma'lumotlar bazasi saqlanib qoladi)*.
 - **Terminal (PowerShell / CMD) orqali:** Loyiha papkasida quyidagi buyruqni bajaring:
   ```powershell
   copy .env.example .env
@@ -35,7 +37,8 @@ Brauzerda oching: **http://localhost:5173**
 1. **Eski (hozirgi) kompyuterda** barcha Docker image'larni bitta arxivga saqlang:
    ```powershell
    docker compose build
-   docker save -o gigabayte-images.tar gigabayte-backend:latest gigabayte-frontend:latest postgres:15-alpine redis:7-alpine
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml build frontend
+   docker save -o gigabayte-images.tar gigabayte-backend:latest gigabayte-frontend:latest gigabayte-frontend:prod postgres:15-alpine redis:7-alpine
    ```
 2. **`Gigabyte-shop`** papkasini va **`gigabayte-images.tar`** faylini fleshkada yangi kompyuterga ko'chiring (Docker Desktop o'rnatilgan bo'lishi shart).
 3. **Yangi kompyuterda** image'larni yuklang va ishga tushiring:

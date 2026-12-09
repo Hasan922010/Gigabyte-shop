@@ -233,7 +233,7 @@ async function unzipXlsx(buffer: ArrayBuffer): Promise<Map<string, string>> {
     const name = dec.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
     ptr += 46 + nameLen + extraLen + commentLen;
 
-    if (!name.endsWith(".xml")) continue;
+    if (!name.endsWith(".xml") && !name.endsWith(".rels")) continue;
     if (uncompSize > MAX_XML_BYTES || compSize > MAX_XML_BYTES) {
       throw new Error("XLSX ichidagi XML fayl hajmi ruxsat etilgan chegaradan oshdi.");
     }
@@ -259,6 +259,52 @@ function colIndexFromRef(ref: string): number {
   return Math.max(0, idx - 1);
 }
 
+export function normalizeSpreadsheetCode(raw: string): string {
+  let cleaned = String(raw ?? "").trim();
+  if (cleaned.startsWith("'")) {
+    cleaned = cleaned.slice(1).trim();
+  }
+  const sciMatch = /^(\d+)(?:\.(\d+))?[eE]\+(\d+)$/.exec(cleaned);
+  if (sciMatch) {
+    const intPart = sciMatch[1];
+    const fracPart = sciMatch[2] ?? "";
+    const exp = Number(sciMatch[3]);
+    if (Number.isInteger(exp) && exp >= 0 && exp <= 30) {
+      const digits = intPart + fracPart;
+      const zeros = exp - fracPart.length;
+      if (zeros >= 0) {
+        return digits + "0".repeat(zeros);
+      }
+    }
+  }
+  return cleaned;
+}
+
+function findFirstWorksheetXml(xmlMap: Map<string, string>, parser: DOMParser): string | undefined {
+  const direct = xmlMap.get("xl/worksheets/sheet1.xml");
+  if (direct) return direct;
+
+  const relsXml = xmlMap.get("xl/_rels/workbook.xml.rels");
+  if (relsXml) {
+    const relsDoc = parser.parseFromString(relsXml, "application/xml");
+    const rels = Array.from(relsDoc.getElementsByTagName("Relationship"));
+    const wsRel = rels.find((rel) => (rel.getAttribute("Type") ?? "").endsWith("/worksheet"));
+    const target = wsRel?.getAttribute("Target") ?? "";
+    if (target) {
+      const normalized = target.replace(/^\/+/, "");
+      const candidate = normalized.startsWith("xl/") ? normalized : `xl/${normalized}`;
+      for (const [k, v] of xmlMap.entries()) {
+        if (k.toLowerCase() === candidate.toLowerCase()) return v;
+      }
+    }
+  }
+
+  for (const [k, v] of xmlMap.entries()) {
+    if (/^xl\/worksheets\/[^/]+\.xml$/i.test(k)) return v;
+  }
+  return undefined;
+}
+
 export async function parseXlsx(file: File): Promise<string[][]> {
   if (file.size > 10 * 1024 * 1024) {
     throw new Error("XLSX fayl hajmi 10 MB dan oshmasligi kerak.");
@@ -267,18 +313,20 @@ export async function parseXlsx(file: File): Promise<string[][]> {
   const parser = new DOMParser();
 
   const sharedStrings: string[] = [];
-  const ssXml = xmlMap.get("xl/sharedStrings.xml");
-  if (ssXml) {
-    const doc = parser.parseFromString(ssXml, "application/xml");
-    const items = Array.from(doc.getElementsByTagName("si"));
-    for (const si of items) {
-      const texts = Array.from(si.getElementsByTagName("t")).map((t) => t.textContent ?? "");
-      sharedStrings.push(texts.join(""));
+  for (const [k, v] of xmlMap.entries()) {
+    if (k.toLowerCase() === "xl/sharedstrings.xml") {
+      const doc = parser.parseFromString(v, "application/xml");
+      const items = Array.from(doc.getElementsByTagName("si"));
+      for (const si of items) {
+        const texts = Array.from(si.getElementsByTagName("t")).map((t) => t.textContent ?? "");
+        sharedStrings.push(texts.join(""));
+      }
+      break;
     }
   }
 
-  const sheetXml = xmlMap.get("xl/worksheets/sheet1.xml");
-  if (!sheetXml) throw new Error("XLSX ichida sheet1.xml topilmadi.");
+  const sheetXml = findFirstWorksheetXml(xmlMap, parser);
+  if (!sheetXml) throw new Error("XLSX ichida varaq (worksheet) topilmadi.");
   const sheetDoc = parser.parseFromString(sheetXml, "application/xml");
   const rowEls = Array.from(sheetDoc.getElementsByTagName("row"));
 

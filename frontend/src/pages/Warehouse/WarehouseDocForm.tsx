@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, Download, Loader2, Plus, Search, Trash2, Upload } from "lucide-react";
 import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
 import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
 import { QuickCounterpartyModal, QuickProductModal } from "../../components/QuickCreateModals";
@@ -9,6 +9,17 @@ import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
 import { toast } from "../../store/useToastStore";
 import type { Product, Warehouse, WarehouseDocType } from "../../types";
 import { formatUsd, formatUzs } from "../../utils/format";
+import { parseXlsx } from "../../utils/xlsx";
+import {
+  downloadInitialBalanceTemplate,
+  parseInitialBalanceRows,
+  type InitialBalanceParseResult,
+} from "./initialBalanceImport";
+import {
+  InitialBalanceImportModal,
+  type AppliedInitialBalanceItem,
+  type InitialBalanceApplyMode,
+} from "./InitialBalanceImportModal";
 
 interface DraftDocItem {
   product: string;
@@ -66,6 +77,12 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
   const [ibSearch, setIbSearch] = useState("");
   const [ibOnlyFilled, setIbOnlyFilled] = useState(false);
   const [ibPage, setIbPage] = useState(1);
+  const [parsingXlsx, setParsingXlsx] = useState(false);
+  const [importPreview, setImportPreview] = useState<{
+    fileName: string;
+    result: InitialBalanceParseResult;
+  } | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -225,6 +242,74 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
       return [...prev, nextRow];
     });
     toast.success(`"${found.name}" qo'shildi`);
+  };
+
+  const handleIbXlsxFile = async (file: File | undefined) => {
+    if (!file) return;
+    setParsingXlsx(true);
+    try {
+      const matrix = await parseXlsx(file);
+      const parsed = parseInitialBalanceRows(matrix, products);
+      if (parsed.totalDataRows === 0 && parsed.errors.length === 0) {
+        toast.error("XLSX faylda ma'lumot qatorlari topilmadi");
+        return;
+      }
+      setImportPreview({ fileName: file.name, result: parsed });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "XLSX faylni o'qishda xatolik";
+      toast.error(msg);
+    } finally {
+      setParsingXlsx(false);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  };
+
+  const handleApplyIbImport = (
+    items: AppliedInitialBalanceItem[],
+    mode: InitialBalanceApplyMode,
+    createdProductsCount: number
+  ) => {
+    setIbRows((prev) => {
+      const next: Record<number, InitialBalanceRow> = {};
+      if (mode === "replace") {
+        for (const [idStr, row] of Object.entries(prev)) {
+          next[Number(idStr)] = { ...row, quantity: "0", serialsText: "" };
+        }
+      } else {
+        Object.assign(next, prev);
+      }
+
+      for (const item of items) {
+        const cur = next[item.productId];
+        if (mode === "merge" && cur && Number(cur.quantity || 0) > 0) {
+          const mergedSerials = [cur.serialsText, item.serialsText].filter(Boolean).join(", ");
+          next[item.productId] = {
+            quantity: String(Number(cur.quantity || 0) + item.quantity),
+            price_usd: item.priceUsd,
+            selling_price_usd: item.sellingPriceUsd,
+            serialsText: mergedSerials,
+          };
+        } else {
+          next[item.productId] = {
+            quantity: String(item.quantity),
+            price_usd: item.priceUsd,
+            selling_price_usd: item.sellingPriceUsd,
+            serialsText: item.serialsText,
+          };
+        }
+      }
+      return next;
+    });
+
+    setImportPreview(null);
+    setIbSearch("");
+    setIbOnlyFilled(true);
+    setIbPage(1);
+
+    const totalUnits = items.reduce((sum, it) => sum + it.quantity, 0);
+    const createdSuffix =
+      createdProductsCount > 0 ? ` (${createdProductsCount} ta yangi tovar katalogga qo'shildi)` : "";
+    toast.success(`${items.length} xil tovar (${totalUnits} dona) jadvalga yuklandi${createdSuffix}`);
   };
 
   const buildPayloadItems = () => {
@@ -505,6 +590,36 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
                   className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 font-medium hover:bg-slate-100"
                 >
                   <Camera className="h-3.5 w-3.5" /> Kamera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadInitialBalanceTemplate(products)}
+                  title="Boshlang'ich qoldiq uchun Excel shablonini yuklab olish"
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Download className="h-3.5 w-3.5" /> Shablon XLSX
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".xlsx"
+                  tabIndex={-1}
+                  aria-label="Boshlang'ich qoldiq XLSX faylini tanlash"
+                  className="hidden"
+                  onChange={(e) => handleIbXlsxFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  disabled={parsingXlsx || productsLoading}
+                  onClick={() => importInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-600 bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  {parsingXlsx ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  {parsingXlsx ? "O'qilmoqda..." : "Excel import"}
                 </button>
                 <button
                   type="button"
@@ -887,6 +1002,17 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
             handleBarcodeScan(code);
           }}
           onClose={() => setScannerOpen(false)}
+        />
+      )}
+
+      {importPreview && (
+        <InitialBalanceImportModal
+          fileName={importPreview.fileName}
+          result={importPreview.result}
+          existingFilledCount={draftSummary.itemTypes}
+          shopRate={shopRate}
+          onClose={() => setImportPreview(null)}
+          onApply={handleApplyIbImport}
         />
       )}
     </div>

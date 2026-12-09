@@ -144,3 +144,119 @@ class WarehouseDocumentFlowTests(APITestCase):
         sb = StockBalance.objects.get(warehouse=self.wh_main, product=mouse)
         self.assertEqual(sb.quantity, 10)
 
+    def test_initial_balance_bulk_items_fifo_and_serials(self):
+        self.client.force_authenticate(user=self.warehouse_user)
+        keyboard = Product.objects.create(
+            name="Keychron K2",
+            sku="KC-K2",
+            barcode="478000000777",
+            category=self.category,
+            has_serial_number=False,
+            cost_price_usd=Decimal("0.00"),
+            selling_price_usd=Decimal("0.00"),
+        )
+        create_resp = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-2026-BULK",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "target_warehouse": self.wh_main.id,
+                "exchange_rate": "12850.00",
+                "items": [
+                    {
+                        "product": self.phone.id,
+                        "quantity": 2,
+                        "price_usd": "880.00",
+                        "selling_price_usd": "1020.00",
+                        "serial_numbers": ["IB-SN-001", "IB-SN-002"],
+                    },
+                    {
+                        "product": keyboard.id,
+                        "quantity": 5,
+                        "price_usd": "60.00",
+                        "selling_price_usd": "85.00",
+                        "serial_numbers": [],
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_resp.data["total_amount_usd"], "2060.00")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            post_resp = self.client.post(
+                reverse("warehouse-document-post-document", args=[create_resp.data["id"]])
+            )
+        self.assertEqual(post_resp.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            StockBalance.objects.get(warehouse=self.wh_main, product=self.phone).quantity, 2
+        )
+        self.assertEqual(
+            StockBalance.objects.get(warehouse=self.wh_main, product=keyboard).quantity, 5
+        )
+        self.assertEqual(
+            ProductSerial.objects.filter(
+                product=self.phone, serial_number__in=["IB-SN-001", "IB-SN-002"]
+            ).count(),
+            2,
+        )
+
+    def test_initial_balance_validation_rejects_invalid_items(self):
+        self.client.force_authenticate(user=self.warehouse_user)
+
+        # Missing target warehouse
+        resp_no_wh = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-ERR-1",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "items": [{"product": self.phone.id, "quantity": 1, "price_usd": "10.00"}],
+            },
+            format="json",
+        )
+        self.assertEqual(resp_no_wh.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Zero quantity
+        resp_zero = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-ERR-2",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "target_warehouse": self.wh_main.id,
+                "items": [{"product": self.phone.id, "quantity": 0, "price_usd": "10.00"}],
+            },
+            format="json",
+        )
+        self.assertEqual(resp_zero.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Negative price
+        resp_neg_price = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-ERR-3",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "target_warehouse": self.wh_main.id,
+                "items": [{"product": self.phone.id, "quantity": 2, "price_usd": "-5.00"}],
+            },
+            format="json",
+        )
+        self.assertEqual(resp_neg_price.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Duplicate product in same INITIAL_BALANCE document
+        resp_dup = self.client.post(
+            reverse("warehouse-document-list"),
+            {
+                "doc_number": "IB-ERR-4",
+                "doc_type": WarehouseDocument.DocType.INITIAL_BALANCE,
+                "target_warehouse": self.wh_main.id,
+                "items": [
+                    {"product": self.phone.id, "quantity": 1, "price_usd": "10.00"},
+                    {"product": self.phone.id, "quantity": 2, "price_usd": "10.00"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(resp_dup.status_code, status.HTTP_400_BAD_REQUEST)
+

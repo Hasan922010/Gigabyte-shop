@@ -11,9 +11,11 @@ services:
     environment:
       DJANGO_DEBUG: "False"
     ports: !reset []
-    volumes: !reset []
+    volumes: !override
+      - static_data:/app/staticfiles
     command: >
-      sh -c "python manage.py migrate --noinput &&
+      sh -c "python manage.py collectstatic --noinput &&
+             python manage.py migrate --noinput &&
              uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2"
 
   celery_worker:
@@ -35,4 +37,8 @@ services:
     environment: !reset []
     ports: !override
       - "${APP_PORT:-80}:80"
-    volumes: !reset []
+    volumes: !override
+      - static_data:/usr/share/nginx/staticfiles:ro
+
+volumes:
+  static_data:

@@ -872,7 +872,6 @@ export const ProductsPage: React.FC = () => {
       {qrProducts && (
         <QrLabelsModal
           products={qrProducts}
-          shopRate={shopRate}
           onClose={() => setQrProducts(null)}
         />
       )}
