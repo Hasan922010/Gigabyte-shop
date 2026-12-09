@@ -191,8 +191,9 @@ export const UsersPage: React.FC = () => {
           >
             <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 sm:gap-2">
               <div>
-                <label className="mb-1 block font-medium">Login *</label>
+                <label htmlFor="user-username" className="mb-1 block font-medium">Login *</label>
                 <input
+                  id="user-username"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -201,8 +202,9 @@ export const UsersPage: React.FC = () => {
               </div>
               {!editing && (
                 <div>
-                  <label className="mb-1 block font-medium">Parol (min 8) *</label>
+                  <label htmlFor="user-password" className="mb-1 block font-medium">Parol (min 8) *</label>
                   <input
+                    id="user-password"
                     required
                     type="password"
                     minLength={8}
@@ -213,32 +215,36 @@ export const UsersPage: React.FC = () => {
                 </div>
               )}
               <div>
-                <label className="mb-1 block font-medium">Ism</label>
+                <label htmlFor="user-first-name" className="mb-1 block font-medium">Ism</label>
                 <input
+                  id="user-first-name"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Familiya</label>
+                <label htmlFor="user-last-name" className="mb-1 block font-medium">Familiya</label>
                 <input
+                  id="user-last-name"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Telefon</label>
+                <label htmlFor="user-phone" className="mb-1 block font-medium">Telefon</label>
                 <input
+                  id="user-phone"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Rol</label>
+                <label htmlFor="user-role" className="mb-1 block font-medium">Rol</label>
                 <select
+                  id="user-role"
                   value={role}
                   onChange={(e) => {
                     const nextRole = e.target.value as UserRole;

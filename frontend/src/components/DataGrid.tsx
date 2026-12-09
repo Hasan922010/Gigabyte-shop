@@ -157,7 +157,7 @@ export function DataGrid<T>({
       <div className="space-y-2.5 md:hidden">
         {!isLoading && sortedRows.length > 0 && sortableColumns.length > 0 && (
           <div className="flex items-center justify-between gap-2 px-0.5 text-xs">
-            <span className="font-medium text-slate-500">Jami: {sortedRows.length} ta</span>
+            <span className="font-medium text-slate-600">Jami: {sortedRows.length} ta</span>
             <div className="flex items-center gap-1.5">
               <select
                 aria-label="Saralash maydoni"

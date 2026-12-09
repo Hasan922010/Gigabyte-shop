@@ -44,8 +44,9 @@ export const BulkMarkupModal: React.FC<{ products: Product[]; onClose: () => voi
           tannarx ustiga foiz qo&apos;shib yangilanadi.
         </p>
         <div>
-          <label className="mb-1 block font-medium">Ustama foizi (%)</label>
+          <label htmlFor="bulk-markup-pct" className="mb-1 block font-medium">Ustama foizi (%)</label>
           <NumericInput
+            id="bulk-markup-pct"
             required
             autoFocus
             value={markupPercent}

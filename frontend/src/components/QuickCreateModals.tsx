@@ -49,21 +49,33 @@ export const QuickCounterpartyModal: React.FC<QuickCounterpartyModalProps> = ({
         }}
         className="space-y-3 text-xs"
       >
-        <input
-          required
-          autoFocus
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          placeholder="F.I.O yoki tashkilot nomi"
-          className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-        />
-        <input
-          required
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="Telefon (+998901234567)"
-          className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-        />
+        <div>
+          <label htmlFor="quick-cp-name" className="mb-1 block font-medium text-slate-700">
+            F.I.O yoki tashkilot nomi
+          </label>
+          <input
+            id="quick-cp-name"
+            required
+            autoFocus
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="F.I.O yoki tashkilot nomi"
+            className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+          />
+        </div>
+        <div>
+          <label htmlFor="quick-cp-phone" className="mb-1 block font-medium text-slate-700">
+            Telefon
+          </label>
+          <input
+            id="quick-cp-phone"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Telefon (+998901234567)"
+            className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+          />
+        </div>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded border border-slate-300 px-3 py-1.5">
             Bekor
@@ -139,6 +151,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({ onClose, o
         <input
           required
           autoFocus
+          aria-label="Tovar nomi"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Tovar nomi *"
@@ -147,6 +160,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({ onClose, o
         <div className="grid grid-cols-2 gap-2">
           <input
             required
+            aria-label="Artikul (SKU)"
             value={sku}
             onChange={(e) => setSku(e.target.value)}
             placeholder="Artikul (SKU) *"
@@ -154,6 +168,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({ onClose, o
           />
           <input
             required
+            aria-label="Shtrix-kod"
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
             placeholder="Shtrix-kod *"
@@ -162,6 +177,7 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({ onClose, o
         </div>
         <select
           required
+          aria-label="Kategoriya"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className="w-full rounded border border-slate-300 px-2.5 py-1.5"
@@ -175,16 +191,18 @@ export const QuickProductModal: React.FC<QuickProductModalProps> = ({ onClose, o
         </select>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="mb-0.5 block text-[11px] text-slate-600">Tan narx ($)</label>
+            <label htmlFor="quick-prod-cost" className="mb-0.5 block text-[11px] text-slate-600">Tan narx ($)</label>
             <NumericInput
+              id="quick-prod-cost"
               value={costUsd}
               onValueChange={setCostUsd}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
             />
           </div>
           <div>
-            <label className="mb-0.5 block text-[11px] text-slate-600">Sotuv narx ($)</label>
+            <label htmlFor="quick-prod-sell" className="mb-0.5 block text-[11px] text-slate-600">Sotuv narx ($)</label>
             <NumericInput
+              id="quick-prod-sell"
               value={sellUsd}
               onValueChange={setSellUsd}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"

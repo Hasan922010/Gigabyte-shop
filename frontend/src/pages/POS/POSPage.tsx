@@ -463,7 +463,7 @@ export const POSPage: React.FC = () => {
             onClick={() => setInStockOnly((v) => !v)}
             className={`ml-auto shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:rounded md:px-2.5 md:py-1 ${
               inStockOnly
-                ? "bg-emerald-600 text-white"
+                ? "bg-emerald-700 text-white"
                 : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:border-slate-300 md:bg-white"
             }`}
           >
@@ -910,40 +910,45 @@ export const POSPage: React.FC = () => {
                 ))}
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label>Naqd (UZS):</label>
+                <label htmlFor="pos-pay-cash-uzs">Naqd (UZS):</label>
                 <NumericInput
+                  id="pos-pay-cash-uzs"
                   value={cashUzs}
                   onValueChange={setCashUzs}
                   className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label>Naqd (USD):</label>
+                <label htmlFor="pos-pay-cash-usd">Naqd (USD):</label>
                 <NumericInput
+                  id="pos-pay-cash-usd"
                   value={cashUsd}
                   onValueChange={setCashUsd}
                   className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label>Plastik karta (UZS):</label>
+                <label htmlFor="pos-pay-card-uzs">Plastik karta (UZS):</label>
                 <NumericInput
+                  id="pos-pay-card-uzs"
                   value={cardUzs}
                   onValueChange={setCardUzs}
                   className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label>O&apos;tkazma (UZS):</label>
+                <label htmlFor="pos-pay-transfer-uzs">O&apos;tkazma (UZS):</label>
                 <NumericInput
+                  id="pos-pay-transfer-uzs"
                   value={transferUzs}
                   onValueChange={setTransferUzs}
                   className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label>Nasiya (UZS):</label>
+                <label htmlFor="pos-pay-debt-uzs">Nasiya (UZS):</label>
                 <NumericInput
+                  id="pos-pay-debt-uzs"
                   value={debtUzs}
                   onValueChange={setDebtUzs}
                   className="h-10 w-40 rounded-xl border border-slate-300 px-2.5 py-1 text-right font-mono md:h-auto md:rounded md:px-2"

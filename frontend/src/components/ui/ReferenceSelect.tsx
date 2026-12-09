@@ -228,6 +228,7 @@ export const ReferenceSelect: React.FC<ReferenceSelectProps> = ({
         </div>
       ) : (
         <select
+          aria-label={placeholder}
           required={required}
           value={value}
           onChange={(e) => onChange(e.target.value)}

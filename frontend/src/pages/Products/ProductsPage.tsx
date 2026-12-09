@@ -689,8 +689,9 @@ export const ProductsPage: React.FC = () => {
           >
             <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 sm:gap-2">
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium">Nomi *</label>
+                <label htmlFor="prod-name" className="mb-1 block font-medium">Nomi *</label>
                 <input
+                  id="prod-name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -698,8 +699,9 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Artikul (SKU) *</label>
+                <label htmlFor="prod-sku" className="mb-1 block font-medium">Artikul (SKU) *</label>
                 <input
+                  id="prod-sku"
                   required
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
@@ -707,8 +709,9 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Shtrix-kod *</label>
+                <label htmlFor="prod-barcode" className="mb-1 block font-medium">Shtrix-kod *</label>
                 <input
+                  id="prod-barcode"
                   required
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
@@ -716,8 +719,9 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium">Kategoriya *</label>
+                <label htmlFor="prod-category" className="mb-1 block font-medium">Kategoriya *</label>
                 <select
+                  id="prod-category"
                   required
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
@@ -731,8 +735,9 @@ export const ProductsPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-medium">Kafolat (oy)</label>
+                <label htmlFor="prod-warranty" className="mb-1 block font-medium">Kafolat (oy)</label>
                 <NumericInput
+                  id="prod-warranty"
                   allowDecimal={false}
                   value={warrantyMonths}
                   onValueChange={setWarrantyMonths}
@@ -740,8 +745,9 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Tannarx ($)</label>
+                <label htmlFor="prod-cost" className="mb-1 block font-medium text-slate-600">Tannarx ($)</label>
                 <NumericInput
+                  id="prod-cost"
                   disabled
                   value={costUsd}
                   onValueChange={setCostUsd}
@@ -749,8 +755,9 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Sotuv narxi ($)</label>
+                <label htmlFor="prod-sell" className="mb-1 block font-medium text-slate-600">Sotuv narxi ($)</label>
                 <NumericInput
+                  id="prod-sell"
                   disabled
                   value={sellUsd}
                   onValueChange={setSellUsd}
@@ -761,8 +768,9 @@ export const ProductsPage: React.FC = () => {
                 Tannarx va sotuv narxi &laquo;Tovar kirim&raquo; hujjati tasdiqlanganda avtomatik belgilanadi.
               </p>
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-medium">Qat&apos;iy so&apos;m narxi (ixtiyoriy)</label>
+                <label htmlFor="prod-fixed-uzs" className="mb-1 block font-medium">Qat&apos;iy so&apos;m narxi (ixtiyoriy)</label>
                 <NumericInput
+                  id="prod-fixed-uzs"
                   value={fixedUzs}
                   onValueChange={setFixedUzs}
                   placeholder="Bo'sh qolsa USD × kurs bilan hisoblanadi"
@@ -770,7 +778,7 @@ export const ProductsPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <label className="block font-medium">Tovar rasmi (ixtiyoriy)</label>
+                <label htmlFor="prod-image" className="block font-medium">Tovar rasmi (ixtiyoriy)</label>
                 <div className="flex items-center gap-2">
                   {imageUrl && (
                     <img
@@ -780,6 +788,7 @@ export const ProductsPage: React.FC = () => {
                     />
                   )}
                   <input
+                    id="prod-image"
                     type="file"
                     accept="image/*"
                     onChange={(e) => handleImageFile(e.target.files?.[0])}

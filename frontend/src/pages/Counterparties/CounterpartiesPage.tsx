@@ -313,20 +313,32 @@ export const CounterpartiesPage: React.FC = () => {
           maxWidthClass="max-w-sm"
         >
         <div className="space-y-3 text-xs">
-          <input
-            type="text"
-            placeholder="F.I.O yoki tashkilot nomi"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-          />
-          <input
-            type="text"
-            placeholder="Telefon (+998...)"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="w-full rounded border border-slate-300 px-2.5 py-1.5"
-          />
+          <div>
+            <label htmlFor="cp-full-name" className="mb-1 block font-medium text-slate-700">
+              F.I.O yoki tashkilot nomi
+            </label>
+            <input
+              id="cp-full-name"
+              type="text"
+              placeholder="F.I.O yoki tashkilot nomi"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+            />
+          </div>
+          <div>
+            <label htmlFor="cp-phone" className="mb-1 block font-medium text-slate-700">
+              Telefon
+            </label>
+            <input
+              id="cp-phone"
+              type="text"
+              placeholder="Telefon (+998...)"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <button
               onClick={() => setFormOpen(false)}
@@ -368,6 +380,7 @@ export const CounterpartiesPage: React.FC = () => {
 
           {isCustomers ? (
             <select
+              aria-label="To'lov usuli"
               value={payMethod}
               onChange={(e) => setPayMethod(e.target.value as "CASH" | "CARD" | "TRANSFER")}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5"
@@ -378,6 +391,7 @@ export const CounterpartiesPage: React.FC = () => {
             </select>
           ) : (
             <select
+              aria-label="Hisob-kitob yo'nalishi"
               value={direction}
               onChange={(e) => setDirection(e.target.value as "PAY" | "ACCRUE")}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5"
@@ -388,8 +402,9 @@ export const CounterpartiesPage: React.FC = () => {
           )}
 
           <div>
-            <label className="mb-1 block text-slate-600">Summa (UZS)</label>
+            <label htmlFor="cp-settle-uzs" className="mb-1 block text-slate-600">Summa (UZS)</label>
             <NumericInput
+              id="cp-settle-uzs"
               value={amountUzs}
               onValueChange={setAmountUzs}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
@@ -398,8 +413,9 @@ export const CounterpartiesPage: React.FC = () => {
 
           {!isCustomers && (
             <div>
-              <label className="mb-1 block text-slate-600">Summa (USD)</label>
+              <label htmlFor="cp-settle-usd" className="mb-1 block text-slate-600">Summa (USD)</label>
               <NumericInput
+                id="cp-settle-usd"
                 value={amountUsd}
                 onValueChange={setAmountUsd}
                 className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
@@ -417,7 +433,7 @@ export const CounterpartiesPage: React.FC = () => {
             <button
               onClick={() => settleMutation.mutate()}
               disabled={settleMutation.isPending}
-              className="rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+              className="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               Tasdiqlash
             </button>

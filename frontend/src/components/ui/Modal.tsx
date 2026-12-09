@@ -74,7 +74,7 @@ export const Modal: React.FC<ModalProps> = ({
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 md:hidden" />
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 md:bg-slate-50 md:py-2.5">
-          <h3 id={titleId} className="min-w-0 truncate text-sm font-bold text-slate-900">{title}</h3>
+          <h2 id={titleId} className="min-w-0 truncate text-sm font-bold text-slate-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}
