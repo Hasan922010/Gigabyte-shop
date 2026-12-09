@@ -161,6 +161,7 @@ class SaleItem(models.Model):
         related_name="sale_items",
     )
     quantity = models.PositiveIntegerField()
+    returned_quantity = models.PositiveIntegerField(default=0)
     price_usd = models.DecimalField(max_digits=12, decimal_places=2)
     price_uzs = models.DecimalField(max_digits=15, decimal_places=2)
     cost_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))

@@ -92,6 +92,7 @@ class SaleItemSerializer(serializers.ModelSerializer):
     serial_number_str = serializers.CharField(
         source="serial_number.serial_number", read_only=True, default=None
     )
+    returnable_quantity = serializers.SerializerMethodField()
 
     class Meta:
         model = SaleItem
@@ -101,12 +102,17 @@ class SaleItemSerializer(serializers.ModelSerializer):
             "product_sku",
             "product_name",
             "quantity",
+            "returned_quantity",
+            "returnable_quantity",
             "price_usd",
             "price_uzs",
             "cost_usd",
             "serial_number",
             "serial_number_str",
         )
+
+    def get_returnable_quantity(self, obj) -> int:
+        return max(0, obj.quantity - obj.returned_quantity)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -181,6 +187,15 @@ class CreateSaleInputSerializer(serializers.Serializer):
         max_digits=15, decimal_places=2, min_value=Decimal("0.00"), default=Decimal("0.00")
     )
     items = SaleItemInputSerializer(many=True, min_length=1)
+
+
+class ReturnSaleItemInputSerializer(serializers.Serializer):
+    sale_item_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1)
+
+
+class ReturnSaleInputSerializer(serializers.Serializer):
+    items = ReturnSaleItemInputSerializer(many=True, required=False, default=list)
 
 
 class CashMovementSerializer(serializers.ModelSerializer):

@@ -118,9 +118,14 @@ export const ReportsPage: React.FC = () => {
     >();
     for (const sale of completedReceipts) {
       const items = sale.items ?? [];
-      const itemsSubtotal = items.reduce((acc, it) => acc + Number(it.price_uzs) * it.quantity, 0);
+      const itemsSubtotal = items.reduce(
+        (acc, it) => acc + Number(it.price_uzs) * Math.max(0, it.quantity - (it.returned_quantity ?? 0)),
+        0
+      );
       const scale = itemsSubtotal > 0 ? Number(sale.total_uzs) / itemsSubtotal : 1;
       for (const item of items) {
+        const netQty = Math.max(0, item.quantity - (item.returned_quantity ?? 0));
+        if (netQty <= 0) continue;
         const prod = productMap.get(item.product);
         const cur = map.get(item.product) ?? {
           id: item.product,
@@ -131,10 +136,10 @@ export const ReportsPage: React.FC = () => {
           costUsd: 0,
           revenueUsd: 0,
         };
-        cur.qty += item.quantity;
-        cur.revenueUzs += Number(item.price_uzs) * item.quantity * scale;
-        cur.revenueUsd += Number(item.price_usd) * item.quantity * scale;
-        cur.costUsd += Number(item.cost_usd ?? prod?.cost_price_usd ?? 0) * item.quantity;
+        cur.qty += netQty;
+        cur.revenueUzs += Number(item.price_uzs) * netQty * scale;
+        cur.revenueUsd += Number(item.price_usd) * netQty * scale;
+        cur.costUsd += Number(item.cost_usd ?? prod?.cost_price_usd ?? 0) * netQty;
         map.set(item.product, cur);
       }
     }

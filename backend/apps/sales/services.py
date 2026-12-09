@@ -367,14 +367,16 @@ def create_sale(
     return sale
 
 
-def return_sale(*, sale_id: int, user, correlation_id: str = "") -> Sale:
-    """Return a completed sale, restoring stock, S/N, and customer debt."""
+def return_sale(
+    *,
+    sale_id: int,
+    user,
+    items: list[dict] | None = None,
+    correlation_id: str = "",
+) -> Sale:
+    """Return a completed sale (full or selected items), restoring stock, S/N, debt & cash."""
     with transaction.atomic():
-        open_shift_obj = (
-            CashShift.objects.select_for_update()
-            .filter(cashier=user, status=CashShift.Status.OPEN)
-            .first()
-        )
+        open_shift_obj = _get_target_open_shift(user=user)
         if open_shift_obj is None:
             raise ValidationError("Qaytarish uchun ochiq kassa smenasi kerak.")
 
@@ -385,17 +387,84 @@ def return_sale(*, sale_id: int, user, correlation_id: str = "") -> Sale:
         if sale.status != Sale.Status.COMPLETED:
             raise ValidationError("Faqat COMPLETED holatdagi chekni qaytarish mumkin.")
 
-        items = list(sale.items.select_related("product", "serial_number").order_by("product_id"))
+        all_items = list(
+            sale.items.select_for_update().select_related("product", "serial_number").order_by("id")
+        )
+        items_by_id = {si.id: si for si in all_items}
+
+        req_by_id: dict[int, int] = {}
+        if items:
+            for row in items:
+                si_id = int(row["sale_item_id"])
+                qty = int(row["quantity"])
+                if si_id not in items_by_id:
+                    raise ValidationError("Ko'rsatilgan tovar ushbu chekda topilmadi.")
+                req_by_id[si_id] = req_by_id.get(si_id, 0) + qty
+
+            for si_id, req_qty in req_by_id.items():
+                si = items_by_id[si_id]
+                available = si.quantity - si.returned_quantity
+                if req_qty <= 0 or req_qty > available:
+                    raise ValidationError(
+                        f"'{si.product.name}' uchun ko'pi bilan {available} dona qaytarish mumkin."
+                    )
+        else:
+            for si in all_items:
+                available = si.quantity - si.returned_quantity
+                if available > 0:
+                    req_by_id[si.id] = available
+
+        if not req_by_id:
+            raise ValidationError("Chekda qaytariladigan tovar qolmagan.")
+
+        selected_pairs = [(items_by_id[si_id], req_by_id[si_id]) for si_id in sorted(req_by_id.keys())]
+        is_full_remainder = all(
+            (si.returned_quantity + req_by_id.get(si.id, 0)) == si.quantity for si in all_items
+        )
+
+        remaining_gross_uzs = sum(
+            (si.price_uzs * Decimal(si.quantity - si.returned_quantity) for si in all_items),
+            Decimal("0.00"),
+        )
+        selected_gross_uzs = sum(
+            (si.price_uzs * Decimal(req_qty) for si, req_qty in selected_pairs),
+            Decimal("0.00"),
+        )
+
+        if is_full_remainder:
+            refund_uzs = sale.total_uzs
+            refund_usd = sale.total_usd
+        else:
+            if remaining_gross_uzs > Decimal("0.00"):
+                refund_uzs = (
+                    sale.total_uzs * selected_gross_uzs / remaining_gross_uzs
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            else:
+                refund_uzs = Decimal("0.00")
+            refund_uzs = min(refund_uzs, sale.total_uzs)
+            if sale.exchange_rate > Decimal("0.00"):
+                refund_usd = (refund_uzs / sale.exchange_rate).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            else:
+                refund_usd = Decimal("0.00")
+            refund_usd = min(refund_usd, sale.total_usd)
+
         qty_by_product: dict[int, int] = {}
         serial_ids: list[int] = []
-        for si in items:
-            qty_by_product[si.product_id] = qty_by_product.get(si.product_id, 0) + si.quantity
+        returned_names: list[str] = []
+
+        for si, req_qty in selected_pairs:
+            si.returned_quantity += req_qty
+            si.save(update_fields=["returned_quantity"])
+            qty_by_product[si.product_id] = qty_by_product.get(si.product_id, 0) + req_qty
+            returned_names.append(f"{si.product.name} x{req_qty}")
             if si.serial_number_id:
                 serial_ids.append(si.serial_number_id)
             add_fifo_batch(
                 sale.warehouse_id,
                 si.product,
-                si.quantity,
+                req_qty,
                 si.cost_usd if si.cost_usd > Decimal("0.00") else si.product.cost_price_usd,
             )
 
@@ -413,47 +482,139 @@ def return_sale(*, sale_id: int, user, correlation_id: str = "") -> Sale:
                 status=ProductSerial.Status.IN_STOCK, warehouse_id=sale.warehouse_id
             )
 
-        if sale.debt_uzs > Decimal("0.00") and sale.customer_id:
-            customer = Customer.objects.select_for_update().get(pk=sale.customer_id)
-            credit = min(customer.debt_uzs, sale.debt_uzs)
-            if credit > Decimal("0.00"):
-                customer.debt_uzs -= credit
-                customer.save(update_fields=["debt_uzs", "updated_at"])
-                DebtLedger.objects.create(
-                    customer=customer,
+        note_suffix = ", ".join(returned_names)[:180]
+
+        if is_full_remainder:
+            if sale.debt_uzs > Decimal("0.00") and sale.customer_id:
+                customer = Customer.objects.select_for_update().get(pk=sale.customer_id)
+                credit = min(customer.debt_uzs, sale.debt_uzs)
+                if credit > Decimal("0.00"):
+                    customer.debt_uzs -= credit
+                    customer.save(update_fields=["debt_uzs", "updated_at"])
+                    DebtLedger.objects.create(
+                        customer=customer,
+                        sale=sale,
+                        entry_type=DebtLedger.EntryType.RETURN_CREDIT,
+                        amount_uzs=credit,
+                        created_by=user,
+                    )
+
+            if sale.paid_cash_uzs > Decimal("0.00") or sale.paid_cash_usd > Decimal("0.00"):
+                avail_uzs, avail_usd = _get_shift_available_cash(open_shift_obj)
+                if sale.paid_cash_uzs > avail_uzs:
+                    raise ValidationError(
+                        f"Qaytarish uchun kassada UZS yetarli emas (mavjud: {avail_uzs:,.2f} so'm)."
+                    )
+                if sale.paid_cash_usd > avail_usd:
+                    raise ValidationError(
+                        f"Qaytarish uchun kassada USD yetarli emas (mavjud: {avail_usd:,.2f} $)."
+                    )
+                CashMovement.objects.create(
+                    shift=open_shift_obj,
                     sale=sale,
-                    entry_type=DebtLedger.EntryType.RETURN_CREDIT,
-                    amount_uzs=credit,
+                    movement_type=CashMovement.MovementType.REFUND_OUT,
+                    amount_uzs=sale.paid_cash_uzs,
+                    amount_usd=sale.paid_cash_usd,
+                    note=f"Chek qaytarish {sale.receipt_number}: {note_suffix}"[:255],
                     created_by=user,
                 )
 
-        if sale.paid_cash_uzs > Decimal("0.00") or sale.paid_cash_usd > Decimal("0.00"):
-            avail_uzs, avail_usd = _get_shift_available_cash(open_shift_obj)
-            if sale.paid_cash_uzs > avail_uzs:
-                raise ValidationError(
-                    f"Qaytarish uchun kassada UZS yetarli emas (mavjud: {avail_uzs:,.2f} so'm)."
-                )
-            if sale.paid_cash_usd > avail_usd:
-                raise ValidationError(
-                    f"Qaytarish uchun kassada USD yetarli emas (mavjud: {avail_usd:,.2f} $)."
-                )
-            CashMovement.objects.create(
-                shift=open_shift_obj,
-                sale=sale,
-                movement_type=CashMovement.MovementType.REFUND_OUT,
-                amount_uzs=sale.paid_cash_uzs,
-                amount_usd=sale.paid_cash_usd,
-                created_by=user,
-            )
+            sale.status = Sale.Status.RETURNED
+            sale.save(update_fields=["status", "updated_at"])
+            audit_action = "SALE_RETURNED"
+        else:
+            rem_refund_uzs = refund_uzs
+            if sale.debt_uzs > Decimal("0.00") and sale.customer_id and rem_refund_uzs > Decimal("0.00"):
+                customer = Customer.objects.select_for_update().get(pk=sale.customer_id)
+                sale_debt_reduce = min(rem_refund_uzs, sale.debt_uzs)
+                customer_credit = min(customer.debt_uzs, sale_debt_reduce)
+                if customer_credit > Decimal("0.00"):
+                    customer.debt_uzs -= customer_credit
+                    customer.save(update_fields=["debt_uzs", "updated_at"])
+                    DebtLedger.objects.create(
+                        customer=customer,
+                        sale=sale,
+                        entry_type=DebtLedger.EntryType.RETURN_CREDIT,
+                        amount_uzs=customer_credit,
+                        created_by=user,
+                    )
+                sale.debt_uzs -= sale_debt_reduce
+                rem_refund_uzs -= sale_debt_reduce
 
-        sale.status = Sale.Status.RETURNED
-        sale.save(update_fields=["status", "updated_at"])
+            cash_refund_uzs = min(rem_refund_uzs, sale.paid_cash_uzs)
+            sale.paid_cash_uzs -= cash_refund_uzs
+            rem_refund_uzs -= cash_refund_uzs
+
+            cash_refund_usd = Decimal("0.00")
+            if (
+                rem_refund_uzs > Decimal("0.00")
+                and sale.paid_cash_usd > Decimal("0.00")
+                and sale.exchange_rate > Decimal("0.00")
+            ):
+                needed_usd = (rem_refund_uzs / sale.exchange_rate).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                cash_refund_usd = min(needed_usd, sale.paid_cash_usd)
+                sale.paid_cash_usd -= cash_refund_usd
+                usd_covered_uzs = (cash_refund_usd * sale.exchange_rate).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                rem_refund_uzs = max(Decimal("0.00"), rem_refund_uzs - usd_covered_uzs)
+
+            card_reduce = min(rem_refund_uzs, sale.paid_card_uzs)
+            sale.paid_card_uzs -= card_reduce
+            rem_refund_uzs -= card_reduce
+
+            transfer_reduce = min(rem_refund_uzs, sale.paid_transfer_uzs)
+            sale.paid_transfer_uzs -= transfer_reduce
+            rem_refund_uzs -= transfer_reduce
+
+            if cash_refund_uzs > Decimal("0.00") or cash_refund_usd > Decimal("0.00"):
+                avail_uzs, avail_usd = _get_shift_available_cash(open_shift_obj)
+                if cash_refund_uzs > avail_uzs:
+                    raise ValidationError(
+                        f"Qaytarish uchun kassada UZS yetarli emas (mavjud: {avail_uzs:,.2f} so'm)."
+                    )
+                if cash_refund_usd > avail_usd:
+                    raise ValidationError(
+                        f"Qaytarish uchun kassada USD yetarli emas (mavjud: {avail_usd:,.2f} $)."
+                    )
+                CashMovement.objects.create(
+                    shift=open_shift_obj,
+                    sale=sale,
+                    movement_type=CashMovement.MovementType.REFUND_OUT,
+                    amount_uzs=cash_refund_uzs,
+                    amount_usd=cash_refund_usd,
+                    note=f"Qisman qaytarish {sale.receipt_number}: {note_suffix}"[:255],
+                    created_by=user,
+                )
+
+            sale.total_uzs = max(Decimal("0.00"), sale.total_uzs - refund_uzs)
+            sale.total_usd = max(Decimal("0.00"), sale.total_usd - refund_usd)
+            sale.save(
+                update_fields=[
+                    "total_uzs",
+                    "total_usd",
+                    "paid_cash_uzs",
+                    "paid_cash_usd",
+                    "paid_card_uzs",
+                    "paid_transfer_uzs",
+                    "debt_uzs",
+                    "updated_at",
+                ]
+            )
+            audit_action = "SALE_PARTIAL_RETURN"
 
         AuditLog.objects.create(
             user=user,
-            action="SALE_RETURNED",
+            action=audit_action,
             entity_type="Sale",
             entity_id=str(sale.id),
+            after={
+                "receipt_number": sale.receipt_number,
+                "refund_uzs": str(refund_uzs),
+                "items": [{"sale_item_id": si.id, "quantity": q} for si, q in selected_pairs],
+            },
             correlation_id=correlation_id,
         )
 

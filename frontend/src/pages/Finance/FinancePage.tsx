@@ -642,21 +642,30 @@ export const FinancePage: React.FC = () => {
           title={cashModal === "CASH_IN" ? "Kassaga pul kirim" : "Kassadan pul chiqim"}
           maxWidthClass="max-w-sm"
         >
-          <div className="space-y-3 text-xs">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!cashMutation.isPending) cashMutation.mutate();
+            }}
+            className="space-y-3 text-xs"
+          >
             <div>
-              <label className="mb-1 block text-slate-600">Summa (UZS)</label>
+              <label htmlFor="cash-movement-uzs" className="mb-1 block text-slate-600">Summa (UZS)</label>
               <NumericInput
+                id="cash-movement-uzs"
+                autoFocus
                 value={cashUzs}
                 onValueChange={setCashUzs}
-                className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
+                className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
               />
             </div>
             <div>
-              <label className="mb-1 block text-slate-600">Summa (USD)</label>
+              <label htmlFor="cash-movement-usd" className="mb-1 block text-slate-600">Summa (USD)</label>
               <NumericInput
+                id="cash-movement-usd"
                 value={cashUsd}
                 onValueChange={setCashUsd}
-                className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono"
+                className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
               />
             </div>
             <div>
@@ -672,20 +681,21 @@ export const FinancePage: React.FC = () => {
             </div>
             <div className="flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setCashModal(null)}
-                className="rounded border border-slate-300 px-3 py-1.5"
+                className="rounded border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
               >
                 Bekor
               </button>
               <button
-                onClick={() => cashMutation.mutate()}
+                type="submit"
                 disabled={cashMutation.isPending}
-                className="rounded bg-[#1E40AF] px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+                className="rounded bg-[#1E40AF] px-3 py-1.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 Saqlash
               </button>
             </div>
-          </div>
+          </form>
         </Modal>
       )}
       {confirmState && (

@@ -19,18 +19,23 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const prevFocused = document.activeElement as HTMLElement | null;
     const container = dialogRef.current;
     if (container && !container.contains(document.activeElement)) {
-      const first = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      const bodyInput = container.querySelector<HTMLElement>(
+        "input:not([disabled]), select:not([disabled]), textarea:not([disabled])"
+      );
+      const first = bodyInput ?? container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       first?.focus();
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && container) {
@@ -52,7 +57,7 @@ export const Modal: React.FC<ModalProps> = ({
       window.removeEventListener("keydown", onKeyDown);
       prevFocused?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

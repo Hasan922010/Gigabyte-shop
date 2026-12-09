@@ -157,6 +157,8 @@ export interface Sale {
     product_name: string;
     product_sku: string;
     quantity: number;
+    returned_quantity?: number;
+    returnable_quantity?: number;
     price_usd: string;
     price_uzs: string;
     cost_usd?: string;

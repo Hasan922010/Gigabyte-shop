@@ -334,3 +334,101 @@ class SalesPOSFlowTests(APITestCase):
         )
         self.assertEqual(recreate_resp.status_code, status.HTTP_201_CREATED)
 
+    def test_partial_item_return_and_final_completion_to_returned(self):
+        from .models import CashMovement, Sale
+
+        mouse = Product.objects.create(
+            name="Logitech G102",
+            sku="LG-102",
+            barcode="478000001111",
+            category=self.category,
+            has_serial_number=False,
+            cost_price_usd=Decimal("10.00"),
+            selling_price_usd=Decimal("15.00"),
+            fixed_price_uzs=Decimal("100000.00"),
+        )
+        keyboard = Product.objects.create(
+            name="Keychron K2",
+            sku="KC-02",
+            barcode="478000002222",
+            category=self.category,
+            has_serial_number=False,
+            cost_price_usd=Decimal("40.00"),
+            selling_price_usd=Decimal("60.00"),
+            fixed_price_uzs=Decimal("500000.00"),
+        )
+        StockBalance.objects.create(warehouse=self.warehouse, product=mouse, quantity=5)
+        StockBalance.objects.create(warehouse=self.warehouse, product=keyboard, quantity=3)
+
+        self.client.force_authenticate(user=self.cashier)
+        self.client.post(reverse("shift_open"), {"opening_cash_uzs": "100000.00"}, format="json")
+
+        # Sell 2 mice (200,000) + 1 keyboard (500,000) = 700,000 UZS paid in cash
+        sale_resp = self.client.post(
+            reverse("sale-list"),
+            {
+                "warehouse_id": self.warehouse.id,
+                "paid_cash_uzs": "700000.00",
+                "items": [
+                    {"product_id": mouse.id, "quantity": 2},
+                    {"product_id": keyboard.id, "quantity": 1},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(sale_resp.status_code, status.HTTP_201_CREATED)
+        sale_id = sale_resp.data["id"]
+        mouse_item = next(i for i in sale_resp.data["items"] if i["product"] == mouse.id)
+        kbd_item = next(i for i in sale_resp.data["items"] if i["product"] == keyboard.id)
+
+        # Partial return: return 1 of 2 mice (100,000 UZS)
+        with self.captureOnCommitCallbacks(execute=True):
+            part_resp = self.client.post(
+                reverse("sale-return-receipt", args=[sale_id]),
+                {"items": [{"sale_item_id": mouse_item["id"], "quantity": 1}]},
+                format="json",
+            )
+        self.assertEqual(part_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(part_resp.data["status"], Sale.Status.COMPLETED)
+        self.assertEqual(Decimal(part_resp.data["total_uzs"]), Decimal("600000.00"))
+        self.assertEqual(
+            StockBalance.objects.get(warehouse=self.warehouse, product=mouse).quantity, 4
+        )
+        updated_mouse_item = next(i for i in part_resp.data["items"] if i["id"] == mouse_item["id"])
+        self.assertEqual(updated_mouse_item["returned_quantity"], 1)
+        self.assertEqual(updated_mouse_item["returnable_quantity"], 1)
+
+        # Exceeding remaining returnable quantity (trying to return 2 when 1 left) fails with 400
+        bad_ret = self.client.post(
+            reverse("sale-return-receipt", args=[sale_id]),
+            {"items": [{"sale_item_id": mouse_item["id"], "quantity": 2}]},
+            format="json",
+        )
+        self.assertEqual(bad_ret.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Return remaining items (1 mouse + 1 keyboard) -> receipt becomes RETURNED
+        with self.captureOnCommitCallbacks(execute=True):
+            final_resp = self.client.post(
+                reverse("sale-return-receipt", args=[sale_id]),
+                {
+                    "items": [
+                        {"sale_item_id": mouse_item["id"], "quantity": 1},
+                        {"sale_item_id": kbd_item["id"], "quantity": 1},
+                    ]
+                },
+                format="json",
+            )
+        self.assertEqual(final_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(final_resp.data["status"], Sale.Status.RETURNED)
+        self.assertEqual(
+            StockBalance.objects.get(warehouse=self.warehouse, product=mouse).quantity, 5
+        )
+        self.assertEqual(
+            StockBalance.objects.get(warehouse=self.warehouse, product=keyboard).quantity, 3
+        )
+        refunds = CashMovement.objects.filter(
+            sale_id=sale_id, movement_type=CashMovement.MovementType.REFUND_OUT
+        )
+        self.assertEqual(refunds.count(), 2)
+        self.assertEqual(sum(r.amount_uzs for r in refunds), Decimal("700000.00"))
+

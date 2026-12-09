@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Camera, Package, Printer, ShoppingCart, Trash2 } from "lucide-react";
+import { AlertTriangle, Camera, Minus, Package, Plus, Printer, Receipt, RotateCcw, ShoppingCart, Trash2 } from "lucide-react";
 import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
 import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
 import { QuickCounterpartyModal } from "../../components/QuickCreateModals";
@@ -12,8 +12,9 @@ import { matches1cQuery, ReferenceSelect } from "../../components/ui/ReferenceSe
 import { useAppStore } from "../../store/useAppStore";
 import { toast } from "../../store/useToastStore";
 import type { Product, Sale } from "../../types";
-import { convertUsdToUzs, formatUzs } from "../../utils/format";
+import { convertUsdToUzs, formatUsd, formatUzs } from "../../utils/format";
 import { useHotkeys } from "../../utils/useHotkeys";
+import { POSReceiptsPanel } from "./POSReceiptsPanel";
 
 interface CartItem {
   product: Product;
@@ -31,6 +32,7 @@ export const POSPage: React.FC = () => {
   const discountRef = useRef<HTMLInputElement>(null);
   const cartRef = useRef<HTMLDivElement>(null);
 
+  const [posMode, setPosMode] = useState<"sale" | "receipts">("sale");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<number | "all">("all");
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -39,6 +41,9 @@ export const POSPage: React.FC = () => {
   const [discountUzs, setDiscountUzs] = useState("0");
   const [scannerOpen, setScannerOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [pickerProduct, setPickerProduct] = useState<Product | null>(null);
+  const [pickerQty, setPickerQty] = useState("1");
+  const [pickerPriceUzs, setPickerPriceUzs] = useState("0");
 
   const [customerId, setCustomerId] = useState<string>("");
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
@@ -68,6 +73,11 @@ export const POSPage: React.FC = () => {
   const { data: shifts = [] } = useQuery({
     queryKey: ["shifts"],
     queryFn: salesApi.shifts,
+  });
+
+  const { data: receipts = [] } = useQuery({
+    queryKey: ["receipts"],
+    queryFn: salesApi.receipts,
   });
 
   const { data: stockList = [] } = useQuery({
@@ -154,8 +164,44 @@ export const POSPage: React.FC = () => {
     });
   };
 
+  const openProductPicker = (product: Product) => {
+    const existing = cart.find((c) => c.product.id === product.id);
+    const defaultPrice = Math.round(unitPriceUzs(product));
+    setPickerProduct(product);
+    setPickerQty(existing ? String(existing.quantity) : "1");
+    setPickerPriceUzs(
+      existing?.customPriceUzs !== undefined ? existing.customPriceUzs : String(defaultPrice)
+    );
+  };
+
+  const confirmProductPicker = () => {
+    if (!pickerProduct) return;
+    const qty = Math.max(1, Math.floor(Number(pickerQty || 0)));
+    const parsedPrice = Math.max(0, Math.round(Number(pickerPriceUzs || 0)));
+    const defaultPrice = Math.round(unitPriceUzs(pickerProduct));
+    const customPriceUzs = parsedPrice !== defaultPrice ? String(parsedPrice) : undefined;
+    const isUpdating = cart.some((c) => c.product.id === pickerProduct.id);
+
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.product.id === pickerProduct.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: qty, customPriceUzs };
+        return next;
+      }
+      return [...prev, { product: pickerProduct, quantity: qty, serialNumbers: [], customPriceUzs }];
+    });
+
+    toast.success(
+      isUpdating
+        ? `"${pickerProduct.name}" (${qty} dona) yangilandi`
+        : `"${pickerProduct.name}" (${qty} dona) savatga qo'shildi`
+    );
+    setPickerProduct(null);
+  };
+
   const openPaymentModal = () => {
-    if (!cart.length) return;
+    if (!cart.length || pickerProduct || posMode !== "sale") return;
     setCashUzs(String(netTotalUzs));
     setCashUsd("0");
     setCardUzs("0");
@@ -170,6 +216,7 @@ export const POSPage: React.FC = () => {
     F4: () => discountRef.current?.focus(),
     F9: () => openPaymentModal(),
     Escape: () => {
+      setPickerProduct(null);
       setPaymentOpen(false);
     },
   });
@@ -247,6 +294,42 @@ export const POSPage: React.FC = () => {
           </button>
         </div>
       )}
+      {/* POS Top Mode Switcher: Sale vs Receipts/Returns */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setPosMode("sale")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+              posMode === "sale" ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <ShoppingCart className="h-3.5 w-3.5" /> Savdo
+          </button>
+          <button
+            type="button"
+            onClick={() => setPosMode("receipts")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+              posMode === "receipts"
+                ? "bg-[#1E40AF] text-white"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Receipt className="h-3.5 w-3.5" /> Savdo cheklari ({receipts.length})
+          </button>
+        </div>
+      </div>
+
+      {posMode === "receipts" ? (
+        <POSReceiptsPanel
+          hasOpenShift={hasOpenShift}
+          onPrintReceipt={(sale) => {
+            setLastReceipt(sale);
+            window.setTimeout(() => window.print(), 150);
+          }}
+        />
+      ) : (
+      <>
       {/* Mobile Native POS Tab Switcher */}
       <div className="mb-2 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-300 bg-white p-1 print:hidden lg:hidden">
         <button
@@ -373,7 +456,8 @@ export const POSPage: React.FC = () => {
             return (
               <button
                 key={p.id}
-                onClick={() => addToCart(p)}
+                type="button"
+                onClick={() => openProductPicker(p)}
                 className={`flex flex-col justify-between rounded border p-2.5 text-left transition-colors ${
                   qty > 0
                     ? "border-slate-200 bg-white hover:border-[#1E40AF] hover:bg-blue-50/40"
@@ -553,6 +637,139 @@ export const POSPage: React.FC = () => {
         />
       )}
 
+      {pickerProduct && (() => {
+        const stockQty = stockByProductId[pickerProduct.id] ?? 0;
+        const existingInCart = cart.find((c) => c.product.id === pickerProduct.id);
+        const stdPriceUzs = Math.round(unitPriceUzs(pickerProduct));
+        const qtyNum = Math.max(0, Math.floor(Number(pickerQty || 0)));
+        const priceNum = Math.max(0, Math.round(Number(pickerPriceUzs || 0)));
+        const lineTotalUzs = qtyNum * priceNum;
+        const isCustomPrice = priceNum !== stdPriceUzs;
+
+        return (
+          <Modal
+            title={pickerProduct.name}
+            onClose={() => setPickerProduct(null)}
+            maxWidthClass="max-w-sm"
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                confirmProductPicker();
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-2.5 py-2">
+                <div className="flex items-center gap-1.5">
+                  <Badge tone={stockQty > 0 ? "success" : "danger"}>Omborda: {stockQty} dona</Badge>
+                  {existingInCart && (
+                    <Badge tone="info">Savatda: {existingInCart.quantity} dona</Badge>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] text-slate-600">
+                  Standart: {formatUzs(stdPriceUzs)}
+                </span>
+              </div>
+
+              <div>
+                <label htmlFor="pos-picker-qty" className="mb-1 block font-semibold text-slate-700">
+                  Soni (dona)
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Sonini kamaytirish"
+                    onClick={() => setPickerQty(String(Math.max(1, (qtyNum || 1) - 1)))}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 active:bg-slate-200"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <NumericInput
+                    id="pos-picker-qty"
+                    autoFocus
+                    allowDecimal={false}
+                    value={pickerQty}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onValueChange={setPickerQty}
+                    className="h-10 w-full rounded border border-slate-300 px-3 text-center font-mono text-sm font-bold text-slate-900 focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Sonini oshirish"
+                    onClick={() => setPickerQty(String((qtyNum || 0) + 1))}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 active:bg-slate-200"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+                {qtyNum > stockQty && (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Omborda faqat {stockQty} dona mavjud
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="pos-picker-price" className="font-semibold text-slate-700">
+                    Sotilish narxi (so&apos;m)
+                  </label>
+                  {isCustomPrice && (
+                    <button
+                      type="button"
+                      onClick={() => setPickerPriceUzs(String(stdPriceUzs))}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E40AF] hover:underline"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Standart narx
+                    </button>
+                  )}
+                </div>
+                <NumericInput
+                  id="pos-picker-price"
+                  allowDecimal={false}
+                  value={pickerPriceUzs}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onValueChange={setPickerPriceUzs}
+                  className="h-10 w-full rounded border border-slate-300 px-3 text-right font-mono text-sm font-bold text-slate-900 focus:border-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+                />
+                {shopRate > 0 && (
+                  <p className="mt-1 text-right font-mono text-[11px] text-slate-500">
+                    ≈ {formatUsd(priceNum / shopRate)}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between rounded border border-blue-200 bg-blue-50/70 px-3 py-2">
+                <span className="font-medium text-slate-700">
+                  Jami ({qtyNum || 0} × {formatUzs(priceNum)}):
+                </span>
+                <span className="font-mono text-sm font-bold text-[#1E40AF]">
+                  {formatUzs(lineTotalUzs)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPickerProduct(null)}
+                  className="rounded border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Bekor
+                </button>
+                <button
+                  type="submit"
+                  disabled={qtyNum < 1}
+                  className="rounded bg-[#1E40AF] px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                >
+                  {existingInCart ? "Savatni yangilash" : "Savatga qo'shish"}
+                </button>
+              </div>
+            </form>
+          </Modal>
+        );
+      })()}
+
       {paymentOpen && (
         <Modal title={`Aralash to'lov — ${formatUzs(netTotalUzs)}`} onClose={() => setPaymentOpen(false)}>
             <div className="space-y-2 text-xs">
@@ -694,6 +911,8 @@ export const POSPage: React.FC = () => {
           To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
         </button>
       </div>
+      </>
+      )}
     </>
   );
 };

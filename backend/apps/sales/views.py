@@ -16,6 +16,7 @@ from .serializers import (
     DebtLedgerSerializer,
     OpenShiftInputSerializer,
     PayDebtInputSerializer,
+    ReturnSaleInputSerializer,
     SaleSerializer,
     SupplierSerializer,
     SupplierSettleSerializer,
@@ -237,9 +238,12 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="return")
     def return_receipt(self, request, pk=None):
+        input_serializer = ReturnSaleInputSerializer(data=request.data or {})
+        input_serializer.is_valid(raise_exception=True)
         sale = return_sale(
             sale_id=pk,
             user=request.user,
+            items=input_serializer.validated_data.get("items") or None,
             correlation_id=getattr(request, "correlation_id", ""),
         )
         return Response(self.get_serializer(sale).data, status=status.HTTP_200_OK)

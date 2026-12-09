@@ -243,8 +243,14 @@ export const salesApi = {
     });
     return data;
   },
-  returnReceipt: async (id: number) => {
-    const { data } = await api.post<Sale>(`/sales/receipts/${id}/return/`);
+  returnReceipt: async (
+    id: number,
+    items?: Array<{ sale_item_id: number; quantity: number }>
+  ) => {
+    const { data } = await api.post<Sale>(
+      `/sales/receipts/${id}/return/`,
+      items && items.length > 0 ? { items } : {}
+    );
     return data;
   },
   cashMovements: () => fetchAll<CashMovement>("/sales/cash-movements/"),
