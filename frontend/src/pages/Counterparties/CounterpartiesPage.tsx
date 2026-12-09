@@ -199,9 +199,9 @@ export const CounterpartiesPage: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                         aria-label={`${r.full_name} ga qo'ng'iroq qilish`}
                         title="Qo'ng'iroq"
-                        className="rounded p-0.5 text-[#1E40AF] hover:bg-blue-50"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#1E40AF] hover:bg-blue-50"
                       >
-                        <Phone className="h-3 w-3" />
+                        <Phone className="h-3.5 w-3.5" />
                       </a>
                       <a
                         href={`https://t.me/+${digits}`}
@@ -210,9 +210,9 @@ export const CounterpartiesPage: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                         aria-label={`${r.full_name} ga Telegramda yozish`}
                         title="Telegram"
-                        className="rounded p-0.5 text-sky-600 hover:bg-sky-50"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-sky-600 hover:bg-sky-50"
                       >
-                        <MessageCircle className="h-3 w-3" />
+                        <MessageCircle className="h-3.5 w-3.5" />
                       </a>
                     </>
                   )}

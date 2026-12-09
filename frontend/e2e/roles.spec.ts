@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 interface MockUser {
   id: number;
@@ -54,7 +55,10 @@ async function mockSession(page: Page, user: MockUser) {
       ]);
     }
     if (url.pathname.endsWith("/sales/suppliers/")) {
-      return paged([{ id: 1, full_name: "TechDist", phone: "+998901234567", debt_uzs: "0", debt_usd: "0" }]);
+      return paged([{ id: 1, full_name: "TechDist", phone: "+998901234567", debt_uzs: "50000", debt_usd: "10.00" }]);
+    }
+    if (url.pathname.endsWith("/sales/customers/")) {
+      return paged([{ id: 1, full_name: "Qarzdor Mijoz", phone: "+998901112233", debt_uzs: "150000" }]);
     }
     return paged([]);
   });
@@ -129,5 +133,52 @@ test.describe("Rol ruxsatlari va UX himoyasi", () => {
     await page.goto("/");
     await expect(page.getByPlaceholder(/Tovar nomi, artikul/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /tabini yopish/i })).toHaveCount(0);
+  });
+
+  test("Hisob-kitob va Nasiya to'lovi modallari mobil (390x844) WCAG 2.2 AA dan o'tadi", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockSession(page, {
+      id: 1,
+      username: "admin",
+      first_name: "Admin",
+      last_name: "",
+      phone: "",
+      role: "ADMIN",
+      allowed_tabs: [],
+      is_active: true,
+      is_superuser: true,
+    });
+
+    const checkAxe = async (ctx: string) => {
+      const res = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(
+        res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+        ctx
+      ).toEqual([]);
+    };
+
+    await page.goto("/");
+    // 1. Counterparties -> Hisob-kitob modal (Light & Dark)
+    await page.getByRole("button", { name: "Mobil menyu va profil" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Kontragentlar" }).click();
+    await page.getByRole("button", { name: "Hisob-kitob" }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await checkAxe("Hisob-kitob modal (light)");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await checkAxe("Hisob-kitob modal (dark)");
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await page.getByRole("button", { name: "Oynani yopish" }).click();
+
+    // 2. Finance -> Mijozlar -> Nasiya to'lovi modal (Light & Dark)
+    await page.getByRole("button", { name: "Mobil menyu va profil" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Kassa va Nasiya" }).click();
+    await page.getByRole("button", { name: /Mijozlar/i }).first().click();
+    await page.getByRole("button", { name: "To'lash", exact: true }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await checkAxe("Nasiya to'lovi modal (light)");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await checkAxe("Nasiya to'lovi modal (dark)");
   });
 });

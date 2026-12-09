@@ -378,6 +378,8 @@ export const FinancePage: React.FC = () => {
                       </button>
                     )}
                     <button
+                      type="button"
+                      aria-label="Mijozni tahrirlash"
                       onClick={() => {
                         setEditingCust(c);
                         setCustName(c.full_name);
