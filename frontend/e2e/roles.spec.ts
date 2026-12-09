@@ -171,6 +171,16 @@ test.describe("Rol ruxsatlari va UX himoyasi", () => {
     await page.evaluate(() => document.documentElement.classList.remove("dark"));
     await page.getByRole("button", { name: "Oynani yopish" }).click();
 
+    // 1b. Counterparties -> Ta'minotchilar -> Hisob-kitob modal (Light & Dark)
+    await page.getByRole("button", { name: "Ta'minotchilar" }).click();
+    await page.getByRole("button", { name: "Hisob-kitob" }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await checkAxe("Ta'minotchi Hisob-kitob modal (light)");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await checkAxe("Ta'minotchi Hisob-kitob modal (dark)");
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await page.getByRole("button", { name: "Oynani yopish" }).click();
+
     // 2. Finance -> Mijozlar -> Nasiya to'lovi modal (Light & Dark)
     await page.getByRole("button", { name: "Mobil menyu va profil" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Kassa va Nasiya" }).click();
