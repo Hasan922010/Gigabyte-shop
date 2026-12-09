@@ -26,11 +26,21 @@ if _raw_secret_key in _PLACEHOLDER_SECRET_KEYS:
 else:
     SECRET_KEY = _raw_secret_key
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", str(not DEBUG)).lower() in ("1", "true", "yes")
+ALLOW_LAN_ACCESS = os.environ.get("ALLOW_LAN_ACCESS", "False").lower() in ("1", "true", "yes")
+LAN_ORIGIN_REGEX = (
+    r"^https?://("
+    r"192\.168\.\d{1,3}\.\d{1,3}"
+    r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+    r")(:\d+)?$"
+)
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend").split(",")
     if h.strip()
 ]
+if ALLOW_LAN_ACCESS and "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("*")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -170,6 +180,7 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if o.strip()
 ]
+CORS_ALLOWED_ORIGIN_REGEXES = [LAN_ORIGIN_REGEX] if ALLOW_LAN_ACCESS else []
 
 # DRF
 REST_FRAMEWORK = {

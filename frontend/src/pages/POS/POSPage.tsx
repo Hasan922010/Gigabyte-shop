@@ -352,7 +352,7 @@ export const POSPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+        <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2">
           {productsError ? (
             <div className="col-span-full">
               <QueryErrorBanner onRetry={() => refetchProducts()} />
@@ -380,32 +380,48 @@ export const POSPage: React.FC = () => {
                     : "border-slate-200 bg-slate-50 opacity-60 hover:border-slate-300"
                 }`}
               >
-                <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600">
-                    <span>{p.sku}</span>
-                    <div className="flex items-center gap-1">
-                      <Badge tone={qty > 0 ? "success" : "danger"}>Qoldiq: {qty}</Badge>
-                      {p.has_serial_number && <Badge tone="info">S/N</Badge>}
-                    </div>
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    {p.image_url ? (
-                      <img
-                        src={p.image_url}
-                        alt={p.name}
-                        className="h-10 w-10 shrink-0 rounded border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-400">
-                        <Package className="h-4 w-4" />
-                      </div>
-                    )}
+                {/* Mobile phone view (< 768px): ONLY product name, selling price, stock */}
+                <div className="flex w-full items-center justify-between gap-2 md:hidden">
+                  <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-xs font-semibold text-slate-900">{p.name}</p>
+                    <p className="mt-1 font-mono text-xs font-bold text-[#1E40AF]">
+                      {formatUzs(unitPriceUzs(p))}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <Badge tone={qty > 0 ? "success" : "danger"}>Qoldiq: {qty}</Badge>
                   </div>
                 </div>
-                <p className="mt-2 font-mono text-xs font-bold text-[#1E40AF]">
-                  {formatUzs(unitPriceUzs(p))}
-                </p>
+
+                {/* Desktop / Tablet view (>= 768px): full card */}
+                <div className="hidden w-full flex-col justify-between md:flex">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span>{p.sku}</span>
+                      <div className="flex items-center gap-1">
+                        <Badge tone={qty > 0 ? "success" : "danger"}>Qoldiq: {qty}</Badge>
+                        {p.has_serial_number && <Badge tone="info">S/N</Badge>}
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="h-10 w-10 shrink-0 rounded border border-slate-200 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-400">
+                          <Package className="h-4 w-4" />
+                        </div>
+                      )}
+                      <p className="line-clamp-2 text-xs font-semibold text-slate-900">{p.name}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 font-mono text-xs font-bold text-[#1E40AF]">
+                    {formatUzs(unitPriceUzs(p))}
+                  </p>
+                </div>
               </button>
             );
             })
@@ -673,7 +689,7 @@ export const POSPage: React.FC = () => {
           type="button"
           onClick={openPaymentModal}
           disabled={cart.length === 0}
-          className="rounded bg-white px-3.5 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
+          className="rounded bg-[#1E40AF] px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
         >
           To&apos;lov {cart.length > 0 ? `(${formatUzs(netTotalUzs)})` : ""}
         </button>

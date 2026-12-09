@@ -18,6 +18,7 @@ export default defineConfig({
       "/ws": {
         target: wsTarget,
         ws: true,
+        changeOrigin: true,
       },
     },
   },

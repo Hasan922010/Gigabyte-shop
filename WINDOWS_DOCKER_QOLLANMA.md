@@ -67,7 +67,21 @@ Agar yangi kompyuterga **mavjud ma'lumotlar** ham o'tishi kerak bo'lsa:
 
 ---
 
-## 4. Kundalik foydali buyruqlar
+## 4. Telefon orqali Wi-Fi (LAN) dan kirib ishlash
+
+1. Telefon va server kompyuter **bitta Wi-Fi tarmog'iga** ulangan bo'lishi kerak.
+2. Kompyuterda `start-windows.bat` yoki `start-prod-windows.bat` ni ishga tushiring — oynada **`Telefonda: http://<IP>...`** manzili avtomatik ko'rsatiladi.
+3. Shu manzilni telefon brauzerida oching (masalan `http://192.168.0.125:5173` yoki production'da `http://192.168.0.125`).
+4. **Agar telefon ulanolmasa**, PowerShell'ni **Administrator** sifatida ochib Windows Firewall ruxsatini bir marta qo'shing:
+   ```powershell
+   New-NetFirewallRule -DisplayName "Gigabayte POS Dev (5173)" -Direction Inbound -Protocol TCP -LocalPort 5173 -Profile Private -Action Allow
+   New-NetFirewallRule -DisplayName "Gigabayte POS Prod (80)" -Direction Inbound -Protocol TCP -LocalPort 80 -Profile Private -Action Allow
+   ```
+5. **Ilova kabi saqlash (PWA):** Telefonda Chrome → menyu (`⋮`) → **«Bosh ekranga qo'shish»** (iPhone'da Safari → *Ulashish* → **«Bosh ekranga»**).
+
+---
+
+## 5. Kundalik foydali buyruqlar
 
 - **To'xtatish:** `docker compose down` *(ma'lumotlar saqlanib qoladi)*
 - **Qayta ishga tushirish:** `docker compose restart`

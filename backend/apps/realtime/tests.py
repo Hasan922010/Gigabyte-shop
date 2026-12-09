@@ -78,3 +78,19 @@ class StoreWebsocketTests(TransactionTestCase):
 
         await comm.send_input({"type": "websocket.disconnect", "code": 1000})
         await comm.wait(timeout=2)
+
+    @override_settings(ALLOW_LAN_ACCESS=True)
+    async def test_websocket_allows_private_lan_origin_when_enabled(self):
+        comm = ApplicationCommunicator(application, _ws_scope("/ws/store/", b"http://192.168.0.125:5173"))
+        await comm.send_input({"type": "websocket.connect"})
+        self.assertEqual((await comm.receive_output(timeout=2))["type"], "websocket.accept")
+        await comm.send_input({"type": "websocket.disconnect", "code": 1000})
+        await comm.wait(timeout=2)
+
+        # Public external origins remain blocked even when ALLOW_LAN_ACCESS=True
+        evil = ApplicationCommunicator(application, _ws_scope("/ws/store/", b"https://evil.example.com"))
+        await evil.send_input({"type": "websocket.connect"})
+        resp = await evil.receive_output(timeout=2)
+        self.assertEqual(resp["type"], "websocket.close")
+        self.assertEqual(resp["code"], 4003)
+        await evil.wait(timeout=2)

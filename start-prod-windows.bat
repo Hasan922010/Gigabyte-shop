@@ -59,10 +59,24 @@ powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ try { $r=I
 
 start "" "%APP_URL%"
 
+set "LAN_IP="
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Docker|Loopback' } | Select-Object -First 1 -ExpandProperty IPAddress)"`) do set "LAN_IP=%%I"
+set "LAN_URL="
+if defined LAN_IP (
+    if "%APP_PORT%"=="80" (
+        set "LAN_URL=http://%LAN_IP%"
+    ) else (
+        set "LAN_URL=http://%LAN_IP%:%APP_PORT%"
+    )
+)
+
 echo.
 echo ==============================================
 echo [TAYYOR] Production rejimda ishga tushdi:
-echo   - Web interfeys: %APP_URL%
+echo   - Kompyuterda:   %APP_URL%
+if defined LAN_URL (
+echo   - Telefonda:     %LAN_URL%  (bitta Wi-Fi da^)
+)
 echo   - API Docs:      %APP_URL%/api/docs/
 echo   - Admin panel:   %APP_URL%/admin/
 echo.

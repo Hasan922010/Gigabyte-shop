@@ -48,10 +48,16 @@ powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ try { $r=I
 
 start "" "http://localhost:5173"
 
+set "LAN_IP="
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Docker|Loopback' } | Select-Object -First 1 -ExpandProperty IPAddress)"`) do set "LAN_IP=%%I"
+
 echo.
 echo ==========================================
 echo [TAYYOR] Dastur Docker orqali ishga tushdi:
-echo   - Web interfeys: http://localhost:5173
+echo   - Kompyuterda:   http://localhost:5173
+if defined LAN_IP (
+echo   - Telefonda:     http://%LAN_IP%:5173  (bitta Wi-Fi da^)
+)
 echo   - Backend API:   http://localhost:8000/api/docs/
 echo   - Admin panel:   http://localhost:8000/admin/
 echo.
