@@ -1,5 +1,8 @@
 import React, { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+
+let openModalCount = 0;
 
 interface ModalProps {
   title: string;
@@ -23,6 +26,13 @@ export const Modal: React.FC<ModalProps> = ({
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    const appRoot = document.getElementById("root") as (HTMLElement & { inert: boolean }) | null;
+    openModalCount += 1;
+    if (appRoot && openModalCount === 1) {
+      appRoot.inert = true;
+      appRoot.setAttribute("aria-hidden", "true");
+    }
+
     const prevFocused = document.activeElement as HTMLElement | null;
     const container = dialogRef.current;
     if (container && !container.contains(document.activeElement)) {
@@ -55,11 +65,16 @@ export const Modal: React.FC<ModalProps> = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (appRoot && openModalCount === 0) {
+        appRoot.inert = false;
+        appRoot.removeAttribute("aria-hidden");
+      }
       prevFocused?.focus?.();
     };
   }, []);
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -88,7 +103,8 @@ export const Modal: React.FC<ModalProps> = ({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -13,8 +13,9 @@ services:
     environment:
       DJANGO_DEBUG: "False"
       ENABLE_DB_RESET: "False"
-      ALLOW_LAN_ACCESS: "${ALLOW_LAN_ACCESS:-False}"
-      COOKIE_SECURE: "${COOKIE_SECURE:-True}"
+      # Production default is HTTPS-safe; for offline store LAN HTTP explicitly set PROD_COOKIE_SECURE=False and PROD_ALLOW_LAN_ACCESS=True
+      ALLOW_LAN_ACCESS: "${PROD_ALLOW_LAN_ACCESS:-False}"
+      COOKIE_SECURE: "${PROD_COOKIE_SECURE:-True}"
     ports: !reset []
     volumes: !override
       - static_data:/app/staticfiles
