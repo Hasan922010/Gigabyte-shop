@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, DollarSign, Package, TrendingUp } from "lucide-react";
 import { productsApi, salesApi, warehouseApi } from "../../api/endpoints";
@@ -10,13 +10,40 @@ import { getAllowedTabs } from "../../utils/permissions";
 
 type DashPeriod = "today" | "7d" | "30d" | "all";
 
+const getLocalDayKey = (): string => {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+};
+
 export const DashboardPage: React.FC = () => {
   const user = useAppStore((s) => s.user);
   const shopRate = useAppStore((s) => s.shopRate);
   const activeWarehouseId = useAppStore((s) => s.activeWarehouseId);
+  const activeTabId = useAppStore((s) => s.activeTabId);
   const openTab = useAppStore((s) => s.openTab);
   const [detail, setDetail] = useState<CardDetailData | null>(null);
-  const [period, setPeriod] = useState<DashPeriod>("all");
+  const [period, setPeriod] = useState<DashPeriod>("today");
+  const [dayKey, setDayKey] = useState<string>(getLocalDayKey);
+
+  useEffect(() => {
+    if (activeTabId === "dashboard") {
+      setPeriod("today");
+      setDayKey(getLocalDayKey());
+    }
+  }, [activeTabId]);
+
+  useEffect(() => {
+    const syncDay = () => {
+      const current = getLocalDayKey();
+      setDayKey((prev) => (prev === current ? prev : current));
+    };
+    window.addEventListener("focus", syncDay);
+    document.addEventListener("visibilitychange", syncDay);
+    return () => {
+      window.removeEventListener("focus", syncDay);
+      document.removeEventListener("visibilitychange", syncDay);
+    };
+  }, []);
 
   const allowedTabs = getAllowedTabs(user);
   const canViewSales = Boolean(
@@ -68,19 +95,15 @@ export const DashboardPage: React.FC = () => {
 
   const filteredReceipts = useMemo(() => {
     if (period === "all") return receipts;
-    const now = new Date();
-    const start = new Date(now);
-    if (period === "today") {
-      start.setHours(0, 0, 0, 0);
-    } else if (period === "7d") {
+    const [year, month, day] = dayKey.split("-").map(Number);
+    const start = new Date(year, month, day, 0, 0, 0, 0);
+    if (period === "7d") {
       start.setDate(start.getDate() - 6);
-      start.setHours(0, 0, 0, 0);
     } else if (period === "30d") {
       start.setDate(start.getDate() - 29);
-      start.setHours(0, 0, 0, 0);
     }
     return receipts.filter((r) => new Date(r.created_at) >= start);
-  }, [receipts, period]);
+  }, [receipts, period, dayKey]);
 
   const completedSales = filteredReceipts.filter((r) => r.status === "COMPLETED");
   const totalSalesUzs = completedSales.reduce((acc, s) => acc + Number(s.total_uzs), 0);
@@ -140,6 +163,7 @@ export const DashboardPage: React.FC = () => {
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={period === key}
                   onClick={() => setPeriod(key)}
                   className={`rounded-lg px-2 py-1.5 font-semibold transition-colors md:rounded md:py-0.5 ${
                     period === key ? "bg-[#1E40AF] text-white" : "text-slate-700 hover:bg-slate-100"
@@ -318,7 +342,11 @@ export const DashboardPage: React.FC = () => {
           {receiptsLoading ? (
             <p className="py-6 text-center text-xs text-slate-600">Yuklanmoqda...</p>
           ) : recentSales.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-600">Hali savdolar mavjud emas</p>
+            <p className="py-6 text-center text-xs text-slate-600">
+              {period === "today"
+                ? "Bugun hali savdolar mavjud emas"
+                : "Tanlangan davrda savdolar mavjud emas"}
+            </p>
           ) : (
             <>
               {/* Mobile Transaction List */}

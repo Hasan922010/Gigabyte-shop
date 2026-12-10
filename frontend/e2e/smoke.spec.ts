@@ -15,9 +15,15 @@ test.describe("Gigabayte ERP & POS — E2E Smoke", () => {
       timeout: 15_000,
     });
 
-    // Dashboard davr filtri va KPI modal
-    await page.getByRole("button", { name: "Bugun" }).click();
-    await page.getByRole("button", { name: "Barchasi" }).click();
+    // Dashboard davr filtri (sukut bo'yicha "Bugun") va KPI modal
+    const todayBtn = page.getByRole("button", { name: "Bugun" });
+    const allBtn = page.getByRole("button", { name: "Barchasi" });
+    await expect(todayBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(allBtn).toHaveAttribute("aria-pressed", "false");
+    await allBtn.click();
+    await expect(allBtn).toHaveAttribute("aria-pressed", "true");
+    await todayBtn.click();
+    await expect(todayBtn).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: /Savdolar/i }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
