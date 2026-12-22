@@ -6,11 +6,6 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY pyproject.toml .
 RUN uv sync --no-install-project --no-dev
 
@@ -22,10 +17,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd -u 1000 -m -s /bin/sh app
+RUN useradd -u 1000 -m -s /bin/sh app
 
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .

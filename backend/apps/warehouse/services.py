@@ -1,8 +1,5 @@
-import logging
 from decimal import Decimal, ROUND_HALF_UP
 
-import redis
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -14,30 +11,9 @@ from apps.sales.models import Supplier
 from core.models import AuditLog
 from .models import StockBalance, StockBatch, WarehouseDocument
 
-logger = logging.getLogger(__name__)
-
-
-def _stock_cache_key(warehouse_id: int) -> str:
-    return f"stock:warehouse:{warehouse_id}"
-
-
 def publish_stock_updates(warehouse_updates: dict[int, list[dict]]) -> None:
-    """Update Redis stock hashes and broadcast STOCK_UPDATED WebSocket events."""
-    redis_client = None
-    if not getattr(settings, "TESTING", False) and settings.REDIS_URL:
-        try:
-            redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-        except Exception:
-            logger.warning("Redis unavailable for stock cache sync", exc_info=True)
-
+    """Broadcast STOCK_UPDATED WebSocket events."""
     for warehouse_id, items in warehouse_updates.items():
-        if redis_client is not None and items:
-            try:
-                mapping = {str(item["product_id"]): str(item["new_quantity"]) for item in items}
-                redis_client.hset(_stock_cache_key(warehouse_id), mapping=mapping)
-            except Exception:
-                logger.warning("Failed to update Redis stock hash for warehouse %s", warehouse_id, exc_info=True)
-
         broadcast_store_event(
             "STOCK_UPDATED",
             {"warehouse_id": warehouse_id, "items": items},
