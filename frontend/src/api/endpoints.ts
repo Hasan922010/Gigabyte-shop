@@ -167,6 +167,10 @@ export const warehouseApi = {
     const { data } = await api.post<WarehouseDocument>("/warehouse/documents/", payload);
     return data;
   },
+  updateDocument: async (id: number, payload: Record<string, unknown>) => {
+    const { data } = await api.put<WarehouseDocument>(`/warehouse/documents/${id}/`, payload);
+    return data;
+  },
   deleteDocument: async (id: number) => {
     await api.delete(`/warehouse/documents/${id}/`);
   },

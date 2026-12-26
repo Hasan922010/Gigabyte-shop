@@ -7,7 +7,7 @@ import { QuickCounterpartyModal, QuickProductModal } from "../../components/Quic
 import { NumericInput } from "../../components/ui/NumericInput";
 import { ReferenceSelect } from "../../components/ui/ReferenceSelect";
 import { toast } from "../../store/useToastStore";
-import type { Product, Warehouse, WarehouseDocType } from "../../types";
+import type { Product, Warehouse, WarehouseDocType, WarehouseDocument } from "../../types";
 import { formatUsd, formatUzs } from "../../utils/format";
 import { parseXlsx } from "../../utils/xlsx";
 import {
@@ -40,6 +40,7 @@ const IB_PAGE_SIZE = 50;
 
 interface WarehouseDocFormProps {
   initialDocType: WarehouseDocType;
+  editingDoc?: WarehouseDocument | null;
   defaultWarehouseId: number | null;
   warehouses: Warehouse[];
   products: Product[];
@@ -50,6 +51,7 @@ interface WarehouseDocFormProps {
 
 export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
   initialDocType,
+  editingDoc = null,
   defaultWarehouseId,
   warehouses,
   products,
@@ -57,6 +59,8 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
   shopRate,
   onClose,
 }) => {
+  const isEditing = Boolean(editingDoc);
+  const isEditingPosted = editingDoc?.status === "POSTED";
   const queryClient = useQueryClient();
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches
@@ -68,22 +72,59 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  const [docNumber, setDocNumber] = useState(() => `DOC-${Date.now().toString().slice(-6)}`);
-  const [docType, setDocType] = useState<WarehouseDocType>(initialDocType);
-  const [srcWh, setSrcWh] = useState<string>("");
-  const [dstWh, setDstWh] = useState<string>(
-    defaultWarehouseId ? String(defaultWarehouseId) : warehouses[0] ? String(warehouses[0].id) : ""
+  const [docNumber, setDocNumber] = useState(
+    () => editingDoc?.doc_number ?? `DOC-${Date.now().toString().slice(-6)}`
   );
-  const [supplierId, setSupplierId] = useState<string>("");
+  const [docType, setDocType] = useState<WarehouseDocType>(
+    editingDoc?.doc_type ?? initialDocType
+  );
+  const [srcWh, setSrcWh] = useState<string>(
+    editingDoc?.source_warehouse ? String(editingDoc.source_warehouse) : ""
+  );
+  const [dstWh, setDstWh] = useState<string>(
+    editingDoc?.target_warehouse
+      ? String(editingDoc.target_warehouse)
+      : defaultWarehouseId
+        ? String(defaultWarehouseId)
+        : warehouses[0]
+          ? String(warehouses[0].id)
+          : ""
+  );
+  const [supplierId, setSupplierId] = useState<string>(
+    editingDoc?.supplier ? String(editingDoc.supplier) : ""
+  );
   const [scanCode, setScanCode] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
   const [quickProductRowIdx, setQuickProductRowIdx] = useState<number | "IB" | null>(null);
-  const [docItems, setDocItems] = useState<DraftDocItem[]>([
-    { product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" },
-  ]);
+  const [docItems, setDocItems] = useState<DraftDocItem[]>(() => {
+    if (editingDoc && editingDoc.doc_type !== "INITIAL_BALANCE" && editingDoc.items.length > 0) {
+      return editingDoc.items.map((it) => ({
+        product: String(it.product),
+        quantity: String(it.quantity),
+        price_usd: it.price_usd ?? "0.00",
+        selling_price_usd: it.selling_price_usd ?? "",
+        serialsText: (it.serial_numbers ?? []).join(", "),
+      }));
+    }
+    return [{ product: "", quantity: "1", price_usd: "0.00", selling_price_usd: "", serialsText: "" }];
+  });
 
-  const [ibRows, setIbRows] = useState<Record<number, InitialBalanceRow>>({});
+  const [ibRows, setIbRows] = useState<Record<number, InitialBalanceRow>>(() => {
+    if (editingDoc && editingDoc.doc_type === "INITIAL_BALANCE") {
+      const seeded: Record<number, InitialBalanceRow> = {};
+      for (const it of editingDoc.items) {
+        seeded[it.product] = {
+          quantity: String(it.quantity),
+          price_usd: it.price_usd ?? "0.00",
+          selling_price_usd: it.selling_price_usd ?? "",
+          serialsText: (it.serial_numbers ?? []).join(", "),
+        };
+      }
+      return seeded;
+    }
+    return {};
+  });
   const [ibSearch, setIbSearch] = useState("");
   const [ibOnlyFilled, setIbOnlyFilled] = useState(false);
   const [ibPage, setIbPage] = useState(1);
@@ -363,23 +404,34 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
       ) {
         throw new Error("NO_TARGET_WH");
       }
-      const created = await warehouseApi.createDocument({
+      const payload = {
         doc_number: docNumber,
         doc_type: docType,
         source_warehouse: srcWh ? Number(srcWh) : null,
         target_warehouse: dstWh ? Number(dstWh) : null,
         supplier: docType === "RECEIPT" && supplierId ? Number(supplierId) : null,
-        exchange_rate: String(shopRate || 0),
+        exchange_rate: editingDoc?.exchange_rate ?? String(shopRate || 0),
         items,
-      });
+      };
+      if (editingDoc) {
+        const updated = await warehouseApi.updateDocument(editingDoc.id, payload);
+        return postImmediately && updated.status === "DRAFT"
+          ? await warehouseApi.postDocument(updated.id)
+          : updated;
+      }
+      const created = await warehouseApi.createDocument(payload);
       return postImmediately ? await warehouseApi.postDocument(created.id) : created;
     },
     onSuccess: (doc, postImmediately) => {
       onClose();
       toast.success(
-        postImmediately
-          ? `Hujjat ${doc.doc_number} saqlandi va tasdiqlandi`
-          : `Hujjat ${doc.doc_number} qoralama sifatida saqlandi`
+        isEditingPosted
+          ? `Hujjat ${doc.doc_number} yangilandi (qoldiq va qarz qayta hisoblandi)`
+          : postImmediately
+            ? `Hujjat ${doc.doc_number} saqlandi va tasdiqlandi`
+            : isEditing
+              ? `Qoralama ${doc.doc_number} yangilandi`
+              : `Hujjat ${doc.doc_number} qoralama sifatida saqlandi`
       );
       queryClient.invalidateQueries({ queryKey: ["warehouse-docs"] });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
@@ -407,9 +459,11 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
     <div className="rounded border border-slate-300 bg-white p-4">
       <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
         <h3 className="text-sm font-bold text-slate-900">
-          {docType === "INITIAL_BALANCE"
-            ? "Boshlang'ich qoldiq kiritish (barcha tovarlar)"
-            : "Yangi ombor hujjati"}
+          {editingDoc
+            ? `Hujjat ${editingDoc.doc_number} ni tahrirlash`
+            : docType === "INITIAL_BALANCE"
+              ? "Boshlang'ich qoldiq kiritish (barcha tovarlar)"
+              : "Yangi ombor hujjati"}
         </h3>
         <button
           type="button"
@@ -441,8 +495,9 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
             <label className="mb-1 block font-medium">Turi *</label>
             <select
               value={docType}
+              disabled={isEditing}
               onChange={(e) => setDocType(e.target.value as WarehouseDocType)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 disabled:bg-slate-100 disabled:text-slate-500"
             >
               <option value="INITIAL_BALANCE">Boshlang&apos;ich qoldiq</option>
               <option value="RECEIPT">Tovar kirim</option>
@@ -1041,21 +1096,33 @@ export const WarehouseDocForm: React.FC<WarehouseDocFormProps> = ({
             >
               Bekor
             </button>
-            <button
-              type="submit"
-              disabled={createDocMutation.isPending}
-              className="rounded border border-[#1E40AF] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-blue-50 disabled:opacity-60"
-            >
-              Qoralama saqlash
-            </button>
-            <button
-              type="button"
-              disabled={createDocMutation.isPending}
-              onClick={() => createDocMutation.mutate(true)}
-              className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-            >
-              Saqlash va tasdiqlash
-            </button>
+            {isEditingPosted ? (
+              <button
+                type="submit"
+                disabled={createDocMutation.isPending}
+                className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                O&apos;zgarishlarni saqlash
+              </button>
+            ) : (
+              <>
+                <button
+                  type="submit"
+                  disabled={createDocMutation.isPending}
+                  className="rounded border border-[#1E40AF] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-blue-50 disabled:opacity-60"
+                >
+                  Qoralama saqlash
+                </button>
+                <button
+                  type="button"
+                  disabled={createDocMutation.isPending}
+                  onClick={() => createDocMutation.mutate(true)}
+                  className="rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                >
+                  Saqlash va tasdiqlash
+                </button>
+              </>
+            )}
           </div>
         </div>
       </form>

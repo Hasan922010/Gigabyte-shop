@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import type { Product, WarehouseDocument } from "../../types";
 import { formatUsd, formatUzs } from "../../utils/format";
 import { DOC_STATUS_LABELS, DOC_TYPE_LABELS, translateLabel } from "../../utils/labels";
@@ -8,6 +8,7 @@ interface WarehouseDocDetailProps {
   doc: WarehouseDocument;
   productMap: Map<number, Product>;
   shopRate: number;
+  onEdit?: () => void;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export const WarehouseDocDetail: React.FC<WarehouseDocDetailProps> = ({
   doc,
   productMap,
   shopRate,
+  onEdit,
   onClose,
 }) => {
   const detailSummary = useMemo(() => {
@@ -36,17 +38,28 @@ export const WarehouseDocDetail: React.FC<WarehouseDocDetailProps> = ({
 
   return (
     <div className="rounded border border-slate-300 bg-white p-4">
-      <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
         <h3 className="text-sm font-bold text-slate-900">
           Hujjat {doc.doc_number} ({translateLabel(DOC_TYPE_LABELS, doc.doc_type)})
         </h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Ro&apos;yxatga qaytish
-        </button>
+        <div className="flex items-center gap-2">
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1 rounded bg-[#1E40AF] px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800"
+            >
+              <Pencil className="h-3.5 w-3.5" /> Tahrirlash
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Ro&apos;yxatga qaytish
+          </button>
+        </div>
       </div>
       <div className="space-y-3 text-xs">
         <div className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-slate-50 p-2.5 sm:grid-cols-4">

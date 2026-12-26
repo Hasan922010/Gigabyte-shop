@@ -9,7 +9,7 @@ from apps.products.models import Product, ProductSerial
 from apps.realtime.events import broadcast_store_event
 from apps.sales.models import Supplier
 from core.models import AuditLog
-from .models import StockBalance, StockBatch, WarehouseDocument
+from .models import StockBalance, StockBatch, WarehouseDocument, WarehouseDocumentItem
 
 def publish_stock_updates(warehouse_updates: dict[int, list[dict]]) -> None:
     """Broadcast STOCK_UPDATED WebSocket events."""
@@ -112,6 +112,274 @@ def consume_fifo_batches(warehouse_id: int, product: Product, qty: int) -> Decim
         # Fallback for pre-FIFO legacy stock without StockBatch rows.
         total_cost += Decimal(remaining) * product.cost_price_usd
     return total_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _recompute_cost_from_batches(product: Product) -> None:
+    """Recompute product.cost_price_usd from remaining FIFO batches after a receipt edit."""
+    batches = list(StockBatch.objects.filter(product=product, remaining_qty__gt=0))
+    total_qty = sum(b.remaining_qty for b in batches)
+    if total_qty <= 0:
+        return
+    total_val = sum((Decimal(b.remaining_qty) * b.unit_cost_usd for b in batches), Decimal("0.00"))
+    product.cost_price_usd = (total_val / Decimal(total_qty)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    product.save(update_fields=["cost_price_usd", "updated_at"])
+
+
+def update_posted_receipt_document(
+    *,
+    doc_id: int,
+    validated_data: dict,
+    user,
+    correlation_id: str = "",
+) -> WarehouseDocument:
+    """Atomically edit a POSTED RECEIPT by reversing prior stock/FIFO/S/N/debt and re-applying."""
+    items_data = validated_data.get("items")
+    if items_data is None:
+        raise ValidationError("Tovarlar ro'yxati kiritilishi shart.")
+    if not items_data:
+        raise ValidationError("Bo'sh hujjatni saqlab bo'lmaydi.")
+
+    with transaction.atomic():
+        doc = WarehouseDocument.objects.select_for_update().get(pk=doc_id)
+        if doc.status != WarehouseDocument.Status.POSTED or doc.doc_type != WarehouseDocument.DocType.RECEIPT:
+            raise ValidationError("Faqat tasdiqlangan Tovar kirim (RECEIPT) hujjatini tahrirlash mumkin.")
+        if validated_data.get("doc_type") and validated_data["doc_type"] != WarehouseDocument.DocType.RECEIPT:
+            raise ValidationError("Tasdiqlangan hujjat turini o'zgartirib bo'lmaydi.")
+
+        old_items = list(doc.items.select_related("product").order_by("product_id", "id"))
+        old_target_wh_id = doc.target_warehouse_id
+        new_target_wh = validated_data.get("target_warehouse", doc.target_warehouse)
+        if new_target_wh is None:
+            raise ValidationError("Maqsad ombori (target_warehouse) ko'rsatilishi shart.")
+        new_target_wh_id = new_target_wh.id
+
+        old_supplier_id = doc.supplier_id
+        new_supplier = validated_data.get("supplier", doc.supplier)
+        if new_supplier is None:
+            raise ValidationError("Tovar kirim hujjatida ta'minotchi tanlanishi shart.")
+        new_supplier_id = new_supplier.id
+
+        # 1. Verify none of this receipt's FIFO batches or serials have been sold/moved.
+        old_batches = list(
+            StockBatch.objects.select_for_update().filter(source_document=doc).select_related("product")
+        )
+        for batch in old_batches:
+            if batch.remaining_qty < batch.initial_qty:
+                sold_qty = batch.initial_qty - batch.remaining_qty
+                raise ValidationError(
+                    f"'{batch.product.name}' tovaridan {sold_qty} dona allaqachon sotilgan yoki chiqim qilingan, "
+                    "ushbu kirim hujjatini tahrirlab bo'lmaydi."
+                )
+
+        old_serials = list(
+            ProductSerial.objects.select_for_update().filter(purchase_doc=doc).select_related("product")
+        )
+        for sn in old_serials:
+            if sn.status != ProductSerial.Status.IN_STOCK or sn.warehouse_id != old_target_wh_id:
+                raise ValidationError(
+                    f"Seriya raqami '{sn.serial_number}' ({sn.product.name}) allaqachon sotilgan yoki boshqa omborga ko'chirilgan."
+                )
+
+        # 2. Lock suppliers and all affected StockBalance rows deterministically.
+        supplier_ids = sorted({sid for sid in (old_supplier_id, new_supplier_id) if sid})
+        suppliers_map = {
+            s.id: s for s in Supplier.objects.select_for_update().filter(id__in=supplier_ids).order_by("id")
+        }
+
+        old_qty_by_product: dict[int, int] = {}
+        for item in old_items:
+            old_qty_by_product[item.product_id] = old_qty_by_product.get(item.product_id, 0) + item.quantity
+
+        pairs: list[tuple[int, int]] = []
+        if old_target_wh_id:
+            for pid in old_qty_by_product:
+                pairs.append((old_target_wh_id, pid))
+        for item in items_data:
+            pairs.append((new_target_wh_id, item["product"].id))
+
+        balances = _lock_stock_balances(pairs)
+
+        # Check current warehouse balance covers reversal before mutating.
+        if old_target_wh_id:
+            for pid, old_qty in old_qty_by_product.items():
+                sb = balances[(old_target_wh_id, pid)]
+                if sb.quantity < old_qty:
+                    prod_name = next((it.product.name for it in old_items if it.product_id == pid), f"#{pid}")
+                    raise ValidationError(
+                        f"'{prod_name}' ombor qoldig'i yetarli emas (mavjud: {sb.quantity}, hujjatda: {old_qty})."
+                    )
+
+        # 3. Validate supplier debt stays non-negative after adjustment.
+        old_total_usd = doc.total_amount_usd
+        new_total_usd = sum(
+            (Decimal(item["quantity"]) * item.get("price_usd", Decimal("0.00")) for item in items_data),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
+
+        if old_supplier_id == new_supplier_id:
+            sup = suppliers_map[new_supplier_id]
+            if sup.debt_usd - old_total_usd + new_total_usd < Decimal("0.00"):
+                raise ValidationError(
+                    "Ta'minotchiga ushbu kirim bo'yicha to'lov qilingan, qarz manfiy bo'lib qolishi mumkin emas."
+                )
+        else:
+            if old_supplier_id and suppliers_map[old_supplier_id].debt_usd < old_total_usd:
+                raise ValidationError(
+                    "Oldingi ta'minotchiga ushbu kirim bo'yicha to'lov qilingan, ta'minotchini almashtirib bo'lmaydi."
+                )
+
+        before_snapshot = {
+            "doc_number": doc.doc_number,
+            "target_warehouse_id": old_target_wh_id,
+            "supplier_id": old_supplier_id,
+            "total_amount_usd": str(old_total_usd),
+            "items": [
+                {
+                    "product_id": it.product_id,
+                    "quantity": it.quantity,
+                    "price_usd": str(it.price_usd),
+                }
+                for it in old_items
+            ],
+        }
+
+        # 4. Reverse previous stock, batches, and serials.
+        StockBatch.objects.filter(source_document=doc).delete()
+        ProductSerial.objects.filter(purchase_doc=doc).delete()
+
+        changed_pairs: set[tuple[int, int]] = set()
+        affected_products: dict[int, Product] = {it.product_id: it.product for it in old_items}
+        if old_target_wh_id:
+            for pid, old_qty in old_qty_by_product.items():
+                sb = balances[(old_target_wh_id, pid)]
+                sb.quantity -= old_qty
+                changed_pairs.add((old_target_wh_id, pid))
+
+        # 5. Update document header and replace items.
+        doc.doc_number = validated_data.get("doc_number", doc.doc_number)
+        doc.target_warehouse = new_target_wh
+        doc.supplier = new_supplier
+        if "exchange_rate" in validated_data:
+            doc.exchange_rate = validated_data["exchange_rate"]
+        doc.total_amount_usd = new_total_usd
+        doc.save(
+            update_fields=[
+                "doc_number",
+                "target_warehouse",
+                "supplier",
+                "exchange_rate",
+                "total_amount_usd",
+                "updated_at",
+            ]
+        )
+
+        doc.items.all().delete()
+        new_item_objs = [WarehouseDocumentItem(document=doc, **item) for item in items_data]
+        WarehouseDocumentItem.objects.bulk_create(new_item_objs)
+
+        # 6. Apply new stock, FIFO batches, serials, and selling prices.
+        for item in items_data:
+            product = item["product"]
+            qty = item["quantity"]
+            price_usd = item.get("price_usd", Decimal("0.00"))
+            selling_price_usd = item.get("selling_price_usd")
+            if qty <= 0:
+                raise ValidationError("Kirim miqdori 0 dan katta bo'lishi shart.")
+
+            serials = _validate_serials_count(product, item.get("serial_numbers", []), qty)
+            if serials:
+                existing = set(
+                    ProductSerial.objects.filter(serial_number__in=serials).values_list(
+                        "serial_number", flat=True
+                    )
+                )
+                if existing:
+                    raise ValidationError(f"Seriya raqamlari bazada allaqachon mavjud: {sorted(existing)}")
+                ProductSerial.objects.bulk_create(
+                    [
+                        ProductSerial(
+                            product=product,
+                            serial_number=sn,
+                            warehouse_id=new_target_wh_id,
+                            status=ProductSerial.Status.IN_STOCK,
+                            purchase_doc=doc,
+                        )
+                        for sn in serials
+                    ]
+                )
+
+            batch_unit_cost = price_usd if price_usd > Decimal("0") else product.cost_price_usd
+            add_fifo_batch(
+                new_target_wh_id,
+                product,
+                qty,
+                batch_unit_cost,
+                source_document=doc,
+            )
+
+            sb = balances[(new_target_wh_id, product.id)]
+            sb.quantity += qty
+            changed_pairs.add((new_target_wh_id, product.id))
+            affected_products[product.id] = product
+
+            if selling_price_usd is not None and selling_price_usd > Decimal("0"):
+                product.selling_price_usd = selling_price_usd
+                product.save(update_fields=["selling_price_usd", "updated_at"])
+
+        warehouse_updates: dict[int, list[dict]] = {}
+        for wh_id, pid in sorted(changed_pairs):
+            sb = balances[(wh_id, pid)]
+            sb.save(update_fields=["quantity"])
+            warehouse_updates.setdefault(wh_id, []).append(
+                {"product_id": pid, "new_quantity": sb.quantity}
+            )
+
+        for product in affected_products.values():
+            _recompute_cost_from_batches(product)
+
+        # 7. Apply supplier debt adjustment.
+        if old_supplier_id == new_supplier_id:
+            sup = suppliers_map[new_supplier_id]
+            sup.debt_usd = sup.debt_usd - old_total_usd + new_total_usd
+            sup.save(update_fields=["debt_usd", "updated_at"])
+        else:
+            if old_supplier_id:
+                old_sup = suppliers_map[old_supplier_id]
+                old_sup.debt_usd -= old_total_usd
+                old_sup.save(update_fields=["debt_usd", "updated_at"])
+            new_sup = suppliers_map[new_supplier_id]
+            new_sup.debt_usd += new_total_usd
+            new_sup.save(update_fields=["debt_usd", "updated_at"])
+
+        AuditLog.objects.create(
+            user=user,
+            action="WAREHOUSE_DOCUMENT_EDIT",
+            entity_type="WarehouseDocument",
+            entity_id=str(doc.id),
+            before=before_snapshot,
+            after={
+                "doc_number": doc.doc_number,
+                "target_warehouse_id": new_target_wh_id,
+                "supplier_id": new_supplier_id,
+                "total_amount_usd": str(new_total_usd),
+                "items": [
+                    {
+                        "product_id": it["product"].id,
+                        "quantity": it["quantity"],
+                        "price_usd": str(it.get("price_usd", Decimal("0.00"))),
+                    }
+                    for it in items_data
+                ],
+            },
+            correlation_id=correlation_id,
+        )
+
+        transaction.on_commit(lambda: publish_stock_updates(warehouse_updates))
+
+    doc.refresh_from_db()
+    return doc
 
 
 def post_warehouse_document(*, doc_id: int, user, correlation_id: str = "") -> WarehouseDocument:

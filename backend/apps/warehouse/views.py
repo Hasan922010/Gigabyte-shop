@@ -10,7 +10,7 @@ from .serializers import (
     WarehouseDocumentSerializer,
     WarehouseSerializer,
 )
-from .services import post_warehouse_document
+from .services import post_warehouse_document, update_posted_receipt_document
 
 
 class WarehouseViewSet(viewsets.ModelViewSet):
@@ -53,12 +53,32 @@ class WarehouseDocumentViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         doc = self.get_object()
-        if doc.status != WarehouseDocument.Status.DRAFT:
-            return Response(
-                {"error": {"code": "CANNOT_EDIT_POSTED", "message": "Faqat DRAFT hujjatni tahrirlash mumkin."}},
-                status=status.HTTP_400_BAD_REQUEST,
+        if doc.status == WarehouseDocument.Status.DRAFT:
+            return super().update(request, *args, **kwargs)
+        if (
+            doc.status == WarehouseDocument.Status.POSTED
+            and doc.doc_type == WarehouseDocument.DocType.RECEIPT
+        ):
+            serializer = self.get_serializer(
+                doc, data=request.data, partial=kwargs.get("partial", False)
             )
-        return super().update(request, *args, **kwargs)
+            serializer.is_valid(raise_exception=True)
+            updated = update_posted_receipt_document(
+                doc_id=doc.id,
+                validated_data=serializer.validated_data,
+                user=request.user,
+                correlation_id=getattr(request, "correlation_id", ""),
+            )
+            return Response(self.get_serializer(updated).data, status=status.HTTP_200_OK)
+        return Response(
+            {
+                "error": {
+                    "code": "CANNOT_EDIT_POSTED",
+                    "message": "Faqat DRAFT yoki tasdiqlangan Tovar kirim hujjatini tahrirlash mumkin.",
+                }
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     def destroy(self, request, *args, **kwargs):
         doc = self.get_object()

@@ -99,7 +99,11 @@ export const WarehousePage: React.FC = () => {
 
   const [selectedDocType, setSelectedDocType] = useState<WarehouseDocType | null>(null);
   const [docCreating, setDocCreating] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<WarehouseDocument | null>(null);
   const [detailDoc, setDetailDoc] = useState<WarehouseDocument | null>(null);
+
+  const canEditDoc = (d: WarehouseDocument) =>
+    canManageDocs && (d.status === "DRAFT" || (d.status === "POSTED" && d.doc_type === "RECEIPT"));
 
   const { data: stock = [], isLoading: stockLoading } = useQuery({
     queryKey: ["stock", activeWarehouseId, search],
@@ -215,6 +219,7 @@ export const WarehousePage: React.FC = () => {
               setView("docs");
               setSelectedDocType(null);
               setDocCreating(false);
+              setEditingDoc(null);
               setDetailDoc(null);
             }}
             className={`rounded-lg px-2 py-2 text-xs font-semibold md:rounded md:px-3 md:py-1.5 ${
@@ -246,7 +251,7 @@ export const WarehousePage: React.FC = () => {
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs md:w-64 md:rounded md:py-1.5"
             />
           )}
-          {view === "docs" && canManageDocs && !docCreating && !detailDoc && (
+          {view === "docs" && canManageDocs && !docCreating && !editingDoc && !detailDoc && (
             <button
               type="button"
               onClick={() => setDocCreating(true)}
@@ -349,7 +354,7 @@ export const WarehousePage: React.FC = () => {
         </div>
       )}
 
-      {view === "docs" && !selectedDocType && !docCreating && !detailDoc && (
+      {view === "docs" && !selectedDocType && !docCreating && !editingDoc && !detailDoc && (
         <div className="grid grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-3">
           {DOC_TYPE_CARDS.map((card) => {
             const count = documents.filter((d) => d.doc_type === card.type).length;
@@ -380,7 +385,7 @@ export const WarehousePage: React.FC = () => {
         </div>
       )}
 
-      {view === "docs" && selectedDocType && !docCreating && !detailDoc && (
+      {view === "docs" && selectedDocType && !docCreating && !editingDoc && !detailDoc && (
         <div className="space-y-2">
           <div className="flex items-center justify-between rounded border border-slate-300 bg-white px-3 py-2">
             <div className="flex items-center gap-2">
@@ -424,6 +429,20 @@ export const WarehousePage: React.FC = () => {
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
+                    {canEditDoc(d) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingDoc(d);
+                        }}
+                        aria-label="Hujjatni tahrirlash"
+                        title="Tahrirlash"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-200 hover:text-[#1E40AF]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {d.status === "DRAFT" && (
                       <>
                         <button
@@ -553,15 +572,20 @@ export const WarehousePage: React.FC = () => {
         </Modal>
       )}
 
-      {view === "docs" && docCreating && (
+      {view === "docs" && (docCreating || editingDoc) && (
         <WarehouseDocForm
-          initialDocType={selectedDocType ?? "RECEIPT"}
+          key={editingDoc ? `edit-${editingDoc.id}` : "new"}
+          initialDocType={editingDoc?.doc_type ?? selectedDocType ?? "RECEIPT"}
+          editingDoc={editingDoc}
           defaultWarehouseId={activeWarehouseId}
           warehouses={warehouses}
           products={products}
           productsLoading={productsLoading}
           shopRate={shopRate}
-          onClose={() => setDocCreating(false)}
+          onClose={() => {
+            setDocCreating(false);
+            setEditingDoc(null);
+          }}
         />
       )}
 
@@ -570,6 +594,14 @@ export const WarehousePage: React.FC = () => {
           doc={detailDoc}
           productMap={productMap}
           shopRate={shopRate}
+          onEdit={
+            canEditDoc(detailDoc)
+              ? () => {
+                  setEditingDoc(detailDoc);
+                  setDetailDoc(null);
+                }
+              : undefined
+          }
           onClose={() => setDetailDoc(null)}
         />
       )}
